@@ -54,7 +54,7 @@ guard (gameOver || clear) -> time += dt
 -> updatePlayer -> updatePlayerWeapons -> updateSpawning -> updateEnemies
 -> updateBoss -> updateBullets -> updatePickups -> resolveCollisions
 -> post: boss death sets phase='clear' + stageClear event + saveHiScore; gameOver saves hiScore
--> drop dead bullets
+-> filter out dead bullets, dead enemies, dead pickups (alive === false)
 ```
 
 ### Module APIs (contract — keep signatures; internals are the owner's)
@@ -164,6 +164,10 @@ player at least 2–3 powerups.
 - ~60–75 s timeline, escalating: fighter formations → divers → turrets/tanks → helis + mixed waves
 - `bossEnterTime` ends the wave phase: `updateSpawning` emits `{ type: 'bossWarn' }`, sets
   `state.phase = 'boss'`, spawns the boss (a short warning delay before spawn is fine).
+- `STAGE1.spawns` MUST be **pre-expanded: one `SpawnEvent` per enemy**, sorted by `time`
+  (expand formations with a helper in `stage1.ts`). `updateSpawning` then just fires the next
+  event while `spawns[state.spawnIndex].time <= state.time` and increments `spawnIndex`.
+  (`count`/`interval` fields remain optional in the type; `spawnEnemy` creates one enemy.)
 - Boss: `BossState` with entry (`phase 0`), then 3 attack phases (e.g. spread fans, aimed
   needles, radial rings) with `{ type: 'bossPhase', phase }` events. Boss death → big
   explosions + `SCORE_BOSS`; engine flips phase to `'clear'`.
