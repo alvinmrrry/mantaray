@@ -5,15 +5,10 @@
  */
 import Phaser from 'phaser'
 import type { GameScene } from './GameScene'
+import { sharedAudio } from '../audio/AudioSystem'
+import { muteLabel, padScore, UI_FONT as MONO } from '../render/uiHelpers'
 
 type Toggleable = { setVisible(value: boolean): unknown }
-
-const MONO = '"Courier New", "Lucida Console", monospace'
-
-function padScore(n: number): string {
-  const v = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0))
-  return String(v).padStart(7, '0')
-}
 
 export class HudScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text
@@ -45,6 +40,7 @@ export class HudScene extends Phaser.Scene {
   private pauseUi: Toggleable[] = []
 
   private toastText!: Phaser.GameObjects.Text
+  private muteText!: Phaser.GameObjects.Text
 
   constructor() {
     super('Hud')
@@ -277,6 +273,21 @@ export class HudScene extends Phaser.Scene {
       5,
     )
 
+    // Mute state indicator (bottom-right, also stays readable above the pause dim).
+    this.muteText = stroke(
+      this.add
+        .text(W - 10, H - 8, muteLabel(false), {
+          fontFamily: MONO,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#64748b',
+        })
+        .setOrigin(1, 1)
+        .setDepth(22),
+      '#05060f',
+      3,
+    )
+
     // initial visibility
     for (const el of [...this.bossUi, ...this.warningUi, ...this.clearUi, ...this.pauseUi]) {
       el.setVisible(false)
@@ -298,6 +309,12 @@ export class HudScene extends Phaser.Scene {
     this.weaponText.setColor(p.weapon === 'laser' ? '#93c5fd' : '#fca5a5')
     this.mslText.setText(`MSL Lv${p.missileLevel}`)
     this.mslText.setColor(p.missileLevel > 0 ? '#fde68a' : '#64748b')
+
+    // --- Mute indicator ---------------------------------------------------
+    const muted = sharedAudio.isMuted()
+    this.muteText.setText(muteLabel(muted))
+    this.muteText.setColor(muted ? '#f59e0b' : '#64748b')
+    this.muteText.setAlpha(muted ? 1 : 0.85)
 
     // --- Pause ------------------------------------------------------------
     const paused = game?.isPaused?.() ?? false

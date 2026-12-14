@@ -7,9 +7,10 @@ import Phaser from 'phaser'
 import { STEP, WORLD_H, WORLD_W } from '../sim/constants'
 import { createGame, stepGame } from '../sim/engine'
 import { loadHiScore } from '../sim/scoring'
-import type { GameState, InputState, PickupKind } from '../sim/types'
+import type { GameState, InputState } from '../sim/types'
 import { Background } from '../render/background'
 import { Effects } from '../render/effects'
+import { isNewRecord, powerupLabel } from '../render/uiHelpers'
 import { sharedAudio } from '../audio/AudioSystem'
 
 interface BulletHandle {
@@ -41,21 +42,6 @@ interface ToastState {
   duration: number
 }
 
-function powerupLabel(kind: PickupKind): string {
-  switch (kind) {
-    case 'red':
-      return 'VULCAN UP!'
-    case 'blue':
-      return 'LASER UP!'
-    case 'missile':
-      return 'MISSILE +1'
-    case 'bomb':
-      return 'BOMB +1'
-    case 'medal':
-      return 'MEDAL +500'
-  }
-}
-
 export class GameScene extends Phaser.Scene {
   private state!: GameState
   private background!: Background
@@ -72,9 +58,17 @@ export class GameScene extends Phaser.Scene {
   private settled = false
   private bombQueued = false
   private uiTime = 0
+  /** Hi-score loaded before this run, used to decide NEW RECORD honestly. */
+  private startHiScore = 0
   private banner: BannerState | null = null
   private toast: ToastState | null = null
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
+
+  private readonly onMuteKey = (): void => {
+    const next = !sharedAudio.isMuted()
+    sharedAudio.setMuted(next)
+    if (!next) sharedAudio.play('select')
+  }
 
   private bulletMap = new Map<number, BulletHandle>()
   private enemyMap = new Map<number, EnemyHandle>()
@@ -104,7 +98,8 @@ export class GameScene extends Phaser.Scene {
     this.enemyPool = []
     this.pickupPool = []
 
-    this.state = createGame(Date.now() >>> 0, loadHiScore())
+    this.startHiScore = loadHiScore()
+    this.state = createGame(Date.now() >>> 0, this.startHiScore)
 
     this.background = new Background(this)
     this.effects = new Effects(this)
@@ -124,15 +119,14 @@ export class GameScene extends Phaser.Scene {
       .setScale(0.24)
       .setAlpha(0.55)
       .setDepth(17)
-    this.bossSprite = this.add.image(WORLD_W / 2, -120, 'boss').setDepth(6).setVisible(false)
+    // Depth 9: above regular enemies (8), below pickups (10), bullets (12) and player (16).
+    this.bossSprite = this.add.image(WORLD_W / 2, -120, 'boss').setDepth(9).setVisible(false)
 
     this.keys = this.input.keyboard!.addKeys(
       'W,A,S,D,UP,DOWN,LEFT,RIGHT,Z,J,SPACE,X,K,P,ESC',
     ) as Record<string, Phaser.Input.Keyboard.Key>
     this.input.keyboard!.addCapture('UP,DOWN,LEFT,RIGHT,SPACE')
-    this.input.keyboard!.on('keydown-M', () => {
-      sharedAudio.setMuted(!sharedAudio.isMuted())
-    })
+    this.input.keyboard!.on('keydown-M', this.onMuteKey)
 
     // Title starts BGM on Enter; calling again here is an idempotent safeguard
     // (startBgm never creates a second loop).
@@ -145,6 +139,35 @@ export class GameScene extends Phaser.Scene {
   /** Public accessor used by HudScene. */
   getState(): GameState {
     return this.state
+  }
+
+  /** Lightweight counters for the DEV browser smoke-check (and QA profiling). */
+  getDebugStats(): {
+    elapsed: number
+    paused: boolean
+    settled: boolean
+    bullets: number
+    enemies: number
+    pickups: number
+    pooledBullets: number
+    pooledEnemies: number
+    pooledPickups: number
+    effectsActive: number
+    effectsPooled: number
+  } {
+    return {
+      elapsed: this.state?.time ?? 0,
+      paused: this.paused,
+      settled: this.settled,
+      bullets: this.bulletMap.size,
+      enemies: this.enemyMap.size,
+      pickups: this.pickupMap.size,
+      pooledBullets: this.bulletPool.length,
+      pooledEnemies: this.enemyPool.length,
+      pooledPickups: this.pickupPool.length,
+      effectsActive: this.effects?.activeCount ?? 0,
+      effectsPooled: this.effects?.pooledCount ?? 0,
+    }
   }
 
   isPaused(): boolean {
@@ -182,10 +205,20 @@ export class GameScene extends Phaser.Scene {
       if (pDown || escDown) {
         this.paused = !this.paused
         this.bombQueued = false
+        // Discard the bomb edge on the toggle frame too so a bomb pressed
+        // together with pause/resume can never leak into the next step.
+        Phaser.Input.Keyboard.JustDown(this.keys.X)
+        Phaser.Input.Keyboard.JustDown(this.keys.K)
       }
     }
 
     if (this.paused) {
+      // Poll and discard bomb edges while paused. Phaser's Key._justDown flag
+      // is only cleared by JustDown(); without this, pressing X/K while paused
+      // would fire a bomb on the first frame after resuming.
+      Phaser.Input.Keyboard.JustDown(this.keys.X)
+      Phaser.Input.Keyboard.JustDown(this.keys.K)
+      this.bombQueued = false
       this.syncVisuals(0)
       return
     }
@@ -225,6 +258,7 @@ export class GameScene extends Phaser.Scene {
             score: this.state.score,
             hiScore: this.state.hiScore,
             victory: this.state.phase === 'clear',
+            newRecord: isNewRecord(this.state.score, this.startHiScore),
           })
         })
       }
@@ -453,6 +487,7 @@ export class GameScene extends Phaser.Scene {
 
   private cleanup(): void {
     this.time.removeAllEvents()
+    this.input.keyboard?.off('keydown-M', this.onMuteKey)
     this.background?.destroy()
     this.effects?.destroy()
     // Shared audio is NOT destroyed here so Title/GameOver can reuse it.

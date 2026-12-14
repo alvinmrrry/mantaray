@@ -113,6 +113,8 @@ export class AudioSystem {
       this.bgmTimer = null
     }
     this.bgmPlaying = false
+    this.bgmStep = 0
+    this.bgmNextTime = 0
   }
 
   /** Mutes / unmutes all output via the master gain node. */
@@ -132,12 +134,18 @@ export class AudioSystem {
     return this.muted
   }
 
+  /** True while the BGM scheduler is running (used by QA / unit tests). */
+  isBgmPlaying(): boolean {
+    return this.bgmPlaying
+  }
+
   /** Stops the BGM, closes the context and releases resources. */
   destroy(): void {
     this.stopBgm()
     if (this.ctx) {
       try {
-        void this.ctx.close()
+        const p = this.ctx.close()
+        if (p && typeof p.catch === 'function') p.catch(() => undefined)
       } catch {
         /* ignore */
       }
