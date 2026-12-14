@@ -44,6 +44,27 @@ const EXPLOSION_SCALE: Record<EnemyKind, number> = {
 const HELI_DROP_CYCLE: PickupKind[] = ['red', 'blue', 'missile', 'bomb']
 
 /**
+ * Explicit deterministic drop plan encoded in stage1.ts via per-spawn hp markers.
+ * Unmarked helis use a deterministic per-GameState drop counter (red -> blue ->
+ * missile -> bomb); unmarked tanks keep the RNG drop table. This keeps default
+ * spawnEnemy + damageEnemy behavior backwards compatible.
+ */
+const HELI_DROP_BY_HP: Record<number, PickupKind> = {
+  11: 'red',
+  12: 'blue',
+  13: 'missile',
+  14: 'bomb',
+}
+
+/** Deterministic per-state powerup-carrier counter for unmarked helis. */
+const heliDropCounters = new WeakMap<GameState, number>()
+const TANK_DROP_BY_HP: Record<number, PickupKind> = {
+  111: 'missile',
+  112: 'bomb',
+  113: 'medal',
+}
+
+/**
  * Stage timeline + boss trigger:
  *  - fire all STAGE1.spawns events whose time <= state.time and not yet fired (state.spawnIndex)
  *  - when state.time >= STAGE1.bossEnterTime and state.phase === 'playing':
@@ -85,7 +106,7 @@ export function spawnEnemy(state: GameState, ev: SpawnEvent, x?: number, y?: num
     timer: 0,
     phase: 0,
     // Small deterministic stagger so formations do not all fire on the same frame.
-    fireTimer: 0.25 + (id % 4) * 0.15,
+    fireTimer: 0.2 + (id % 4) * 0.1,
     alive: true,
     targetX: ev.targetX ?? ev.x,
     targetY: ev.targetY ?? ev.y,
@@ -166,12 +187,26 @@ function updateFighter(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 1.6 + rngNext(state.rng) * 0.6
-    shootAtPlayer(state, enemy, 180, 'enemy-orb', 5, 1)
+    enemy.fireTimer = 0.85 + rngNext(state.rng) * 0.35
+    const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
+    const speed = 195
+    for (const offset of [-0.24, 0, 0.24]) {
+      const angle = base + offset
+      spawnEnemyBullet(
+        state,
+        enemy.x,
+        enemy.y,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        'enemy-orb',
+        5,
+        1,
+      )
+    }
     if (rngNext(state.rng) < 0.25) emitEnemyShoot(state)
   }
 
-  const lifetime = 9.5 + (enemy.id % 4) * 0.8
+  const lifetime = 11.8 + (enemy.id % 4) * 0.8
   if (
     enemy.age > lifetime ||
     enemy.y > WORLD_H + 60 ||
@@ -205,8 +240,22 @@ function updateDiver(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 1.7 + rngNext(state.rng) * 0.7
-    shootAtPlayer(state, enemy, 240, 'enemy-needle', 4, 1)
+    enemy.fireTimer = 0.95 + rngNext(state.rng) * 0.4
+    const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
+    const speed = 245
+    for (const offset of [-0.08, 0.08]) {
+      const angle = base + offset
+      spawnEnemyBullet(
+        state,
+        enemy.x,
+        enemy.y,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        'enemy-needle',
+        4,
+        1,
+      )
+    }
     if (rngNext(state.rng) < 0.25) emitEnemyShoot(state)
   }
 
@@ -244,7 +293,10 @@ function updateHeli(state: GameState, enemy: Enemy, dt: number): void {
       WORLD_W - 30,
     )
     enemy.y = enemy.targetY + Math.sin(enemy.age * 1.8 + enemy.id * 0.5) * 5
-    if (enemy.age >= 14) enemy.phase = 2
+    // Scripted powerup carriers stay on station until killed so their drop is
+    // never lost by flying off the top; default helis still retire at 15s.
+    const retireAge = HELI_DROP_BY_HP[enemy.maxHp] !== undefined ? 60 : 15
+    if (enemy.age >= retireAge) enemy.phase = 2
   } else {
     // Retire by flying off the top of the screen.
     enemy.y -= 140 * dt
@@ -257,10 +309,10 @@ function updateHeli(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.phase !== 2 && enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 1.8
+    enemy.fireTimer = 1.05
     const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
-    const speed = 165
-    for (const offset of [-0.32, 0, 0.32]) {
+    const speed = 185
+    for (const offset of [-0.36, 0, 0.36]) {
       const angle = base + offset
       spawnEnemyBullet(
         state,
@@ -299,11 +351,11 @@ function updateTurret(state: GameState, enemy: Enemy, dt: number): void {
       // Burst of 3 needles: phases 4 -> 3 -> 2 -> 1 each fire one shot.
       enemy.phase = 4
       enemy.timer = 0
-      enemy.fireTimer = 2.4
+      enemy.fireTimer = 0.95
     } else if (enemy.phase > 1) {
       enemy.timer -= dt
       if (enemy.timer <= 0 && isOnScreen(enemy)) {
-        shootAtPlayer(state, enemy, 260, 'enemy-needle', 4, 1)
+        shootAtPlayer(state, enemy, 265, 'enemy-needle', 4, 1)
         if (rngNext(state.rng) < 0.35) emitEnemyShoot(state)
         enemy.phase -= 1
         enemy.timer = 0.12
@@ -351,8 +403,22 @@ function updateTank(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 2.6
-    shootAtPlayer(state, enemy, 140, 'enemy-big', 8, 1)
+    enemy.fireTimer = 1.45
+    const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
+    const speed = 150
+    for (const offset of [-0.32, -0.16, 0, 0.16, 0.32]) {
+      const angle = base + offset
+      spawnEnemyBullet(
+        state,
+        enemy.x,
+        enemy.y,
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        'enemy-big',
+        8,
+        1,
+      )
+    }
     if (rngNext(state.rng) < 0.75) emitEnemyShoot(state)
   }
 
@@ -436,24 +502,37 @@ export function damageEnemy(
 
   switch (enemy.kind) {
     case 'fighter':
-      if (rngNext(state.rng) < 0.13) {
+      if (rngNext(state.rng) < 0.18) {
         spawnPickup(state, enemy.x, enemy.y, 'medal')
       }
       break
     case 'diver':
-      if (rngNext(state.rng) < 0.14) {
-        spawnPickup(state, enemy.x, enemy.y, 'medal')
-      }
-      break
-    case 'heli':
-      spawnPickup(state, enemy.x, enemy.y, HELI_DROP_CYCLE[enemy.id % 4])
-      break
-    case 'turret':
       if (rngNext(state.rng) < 0.2) {
         spawnPickup(state, enemy.x, enemy.y, 'medal')
       }
       break
+    case 'heli': {
+      const scripted = HELI_DROP_BY_HP[enemy.maxHp]
+      if (scripted) {
+        spawnPickup(state, enemy.x, enemy.y, scripted)
+        break
+      }
+      const index = heliDropCounters.get(state) ?? 0
+      heliDropCounters.set(state, index + 1)
+      spawnPickup(state, enemy.x, enemy.y, HELI_DROP_CYCLE[index % HELI_DROP_CYCLE.length])
+      break
+    }
+    case 'turret':
+      if (rngNext(state.rng) < 0.25) {
+        spawnPickup(state, enemy.x, enemy.y, 'medal')
+      }
+      break
     case 'tank': {
+      const scripted = TANK_DROP_BY_HP[enemy.maxHp]
+      if (scripted) {
+        spawnPickup(state, enemy.x, enemy.y, scripted)
+        break
+      }
       const roll = rngNext(state.rng)
       const kind: PickupKind = roll < 0.5 ? 'missile' : roll < 0.75 ? 'bomb' : 'medal'
       spawnPickup(state, enemy.x, enemy.y, kind)
