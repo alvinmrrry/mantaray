@@ -4,21 +4,19 @@
 import Phaser from 'phaser'
 import { Background } from '../render/background'
 import { sharedAudio } from '../audio/AudioSystem'
-
-const MONO = '"Courier New", "Lucida Console", monospace'
+import {
+  muteLabel,
+  padScore,
+  rankForScore,
+  UI_FONT as MONO,
+} from '../render/uiHelpers'
 
 interface GameOverData {
   score?: number
   hiScore?: number
   victory?: boolean
-}
-
-function rankForScore(score: number): { rank: string; color: string } {
-  if (score >= 100000) return { rank: 'S', color: '#fde047' }
-  if (score >= 50000) return { rank: 'A', color: '#86efac' }
-  if (score >= 20000) return { rank: 'B', color: '#67e8f9' }
-  if (score >= 5000) return { rank: 'C', color: '#cbd5e1' }
-  return { rank: 'D', color: '#94a3b8' }
+  /** Set by GameScene: score strictly beat the hi-score loaded before the run. */
+  newRecord?: boolean
 }
 
 export class GameOverScene extends Phaser.Scene {
@@ -32,6 +30,10 @@ export class GameOverScene extends Phaser.Scene {
   private victory = false
   private leaving = false
 
+  private readonly onMuteKey = (): void => {
+    this.toggleMute()
+  }
+
   constructor() {
     super('GameOver')
   }
@@ -39,6 +41,9 @@ export class GameOverScene extends Phaser.Scene {
   create(data: GameOverData): void {
     this.leaving = false
     this.victory = data.victory === true
+    // Critical: reset before any early return so a later lower-score run never
+    // animates a destroyed Text object from a previous new-record run.
+    this.newRecordText = null
     const victory = this.victory
     const W = this.scale.width
     const H = this.scale.height
@@ -98,7 +103,7 @@ export class GameOverScene extends Phaser.Scene {
     }
     this.add.text(W / 2, 336, 'SCORE', labelStyle).setOrigin(0.5).setDepth(3)
     this.add
-      .text(W / 2, 368, String(score).padStart(7, '0'), {
+      .text(W / 2, 368, padScore(score), {
         fontFamily: MONO,
         fontSize: '36px',
         fontStyle: 'bold',
@@ -112,7 +117,7 @@ export class GameOverScene extends Phaser.Scene {
 
     this.add.text(W / 2, 418, 'HI-SCORE', labelStyle).setOrigin(0.5).setDepth(3)
     this.add
-      .text(W / 2, 446, String(hiScore).padStart(7, '0'), {
+      .text(W / 2, 446, padScore(hiScore), {
         fontFamily: MONO,
         fontSize: '26px',
         fontStyle: 'bold',
@@ -134,7 +139,12 @@ export class GameOverScene extends Phaser.Scene {
       .setStroke('#05060f', 4)
       .setDepth(3)
 
-    if (score > 0 && score >= hiScore) {
+    // Prefer GameScene's explicit flag (compares against the pre-run best).
+    // Fallback treats data.hiScore as the previous best; a tie is not a record.
+    const rawPrevHi = Math.max(0, Math.floor(Number.isFinite(data.hiScore) ? data.hiScore! : 0))
+    const newRecord =
+      typeof data.newRecord === 'boolean' ? data.newRecord : score > 0 && score > rawPrevHi
+    if (newRecord) {
       this.newRecordText = this.add
         .text(W / 2, 520, '★ NEW RECORD ★', {
           fontFamily: MONO,
@@ -181,10 +191,12 @@ export class GameOverScene extends Phaser.Scene {
 
     const kb = this.input.keyboard
     kb?.once('keydown-ENTER', () => this.backToTitle())
-    kb?.on('keydown-M', () => this.toggleMute())
+    kb?.on('keydown-M', this.onMuteKey)
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb?.off('keydown-M', this.onMuteKey)
       this.bg?.destroy()
+      this.newRecordText = null
     })
   }
 
@@ -210,7 +222,7 @@ export class GameOverScene extends Phaser.Scene {
 
   private refreshMute(): void {
     const muted = sharedAudio.isMuted()
-    this.muteText.setText(`[M] SOUND: ${muted ? 'OFF' : 'ON'}`)
+    this.muteText.setText(muteLabel(muted))
     this.muteText.setColor(muted ? '#64748b' : '#22d3ee')
   }
 

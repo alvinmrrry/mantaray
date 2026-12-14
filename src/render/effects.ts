@@ -63,6 +63,18 @@ export class Effects {
     this.scene = scene
   }
 
+  /** Number of effects currently animating (QA / debug stats). */
+  get activeCount(): number {
+    return this.active.length
+  }
+
+  /** Total pooled effect sprites ever created (should stay bounded). */
+  get pooledCount(): number {
+    let total = 0
+    for (const pool of this.pools.values()) total += pool.created
+    return total
+  }
+
   /** Consume the events emitted by the simulation this frame. */
   handle(events: SimEvent[]): void {
     if (this.destroyed) return

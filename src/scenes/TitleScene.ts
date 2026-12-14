@@ -9,8 +9,7 @@ import Phaser from 'phaser'
 import { Background } from '../render/background'
 import { sharedAudio } from '../audio/AudioSystem'
 import { loadHiScore } from '../sim/scoring'
-
-const MONO = '"Courier New", "Lucida Console", monospace'
+import { muteLabel, padScore, UI_FONT as MONO } from '../render/uiHelpers'
 
 interface Drifter {
   img: Phaser.GameObjects.Image
@@ -30,6 +29,10 @@ export class TitleScene extends Phaser.Scene {
   private pressSub!: Phaser.GameObjects.Text
   private muteText!: Phaser.GameObjects.Text
   private starting = false
+
+  private readonly onMuteKey = (): void => {
+    this.toggleMute()
+  }
 
   constructor() {
     super('Title')
@@ -177,7 +180,7 @@ export class TitleScene extends Phaser.Scene {
     // --- Hi-score / prompt ------------------------------------------------
     const hi = loadHiScore()
     this.add
-      .text(W / 2, 636, `HI-SCORE  ${String(hi).padStart(7, '0')}`, {
+      .text(W / 2, 636, `HI-SCORE  ${padScore(hi)}`, {
         fontFamily: MONO,
         fontSize: '16px',
         fontStyle: 'bold',
@@ -220,9 +223,10 @@ export class TitleScene extends Phaser.Scene {
 
     const kb = this.input.keyboard
     kb?.once('keydown-ENTER', () => this.begin())
-    kb?.on('keydown-M', () => this.toggleMute())
+    kb?.on('keydown-M', this.onMuteKey)
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      kb?.off('keydown-M', this.onMuteKey)
       this.bg?.destroy()
       this.drifters = []
     })
@@ -264,7 +268,7 @@ export class TitleScene extends Phaser.Scene {
 
   private refreshMute(): void {
     const muted = sharedAudio.isMuted()
-    this.muteText.setText(`[M] SOUND: ${muted ? 'OFF' : 'ON'}`)
+    this.muteText.setText(muteLabel(muted))
     this.muteText.setColor(muted ? '#64748b' : '#22d3ee')
   }
 

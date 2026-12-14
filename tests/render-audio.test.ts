@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BULLET_TEXTURES,
   ENEMY_KINDS,
@@ -165,6 +165,247 @@ describe('AudioSystem (Node / no WebAudio)', () => {
     expect(BGM_STEP_SECONDS).toBeCloseTo(60 / 140 / 4, 10)
     expect(BGM_STEP_COUNT).toBe(64)
     expect(MASTER_VOLUME).toBe(0.25)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// AudioSystem with an injected fake WebAudio implementation (still Node-only,
+// no extra dependencies). Verifies the lifecycle/resume/mute/BGM behaviour
+// that is hard to observe from the outside in a real browser.
+// ---------------------------------------------------------------------------
+
+class FakeParam {
+  value = 0
+  calls: Array<[string, number?]> = []
+  setValueAtTime(v: number): void {
+    this.value = v
+    this.calls.push(['set', v])
+  }
+  linearRampToValueAtTime(v: number): void {
+    this.value = v
+    this.calls.push(['linear', v])
+  }
+  exponentialRampToValueAtTime(v: number): void {
+    this.value = v
+    this.calls.push(['exp', v])
+  }
+  cancelScheduledValues(): void {
+    this.calls.push(['cancel'])
+  }
+}
+
+class FakeNode {
+  connect(): this {
+    return this
+  }
+  disconnect(): void {}
+}
+
+class FakeGain extends FakeNode {
+  gain = new FakeParam()
+}
+
+class FakeOscillator extends FakeNode {
+  type: OscillatorType = 'sine'
+  frequency = new FakeParam()
+  onended: (() => void) | null = null
+  start(): void {}
+  stop(): void {}
+}
+
+class FakeBufferSource extends FakeNode {
+  buffer: AudioBuffer | null = null
+  loop = false
+  onended: (() => void) | null = null
+  start(): void {}
+  stop(): void {}
+}
+
+class FakeFilter extends FakeNode {
+  type: BiquadFilterType = 'lowpass'
+  frequency = new FakeParam()
+  Q = new FakeParam()
+}
+
+class FakeBuffer {
+  private data: Float32Array
+  constructor(channels: number, len: number) {
+    this.data = new Float32Array(len)
+  }
+  getChannelData(): Float32Array {
+    return this.data
+  }
+}
+
+interface FakeCtxOptions {
+  resumeRejects?: boolean
+  closeRejects?: boolean
+}
+
+class FakeAudioContext {
+  currentTime = 0
+  sampleRate = 48000
+  state: AudioContextState = 'suspended'
+  destination = new FakeNode()
+  gains: FakeGain[] = []
+  oscillators: FakeOscillator[] = []
+  sources: FakeBufferSource[] = []
+  resumeCalls = 0
+  closeCalls = 0
+  private opts: FakeCtxOptions
+
+  constructor(opts: FakeCtxOptions = {}) {
+    this.opts = opts
+  }
+
+  createGain(): FakeGain {
+    const g = new FakeGain()
+    this.gains.push(g)
+    return g
+  }
+  createOscillator(): FakeOscillator {
+    const o = new FakeOscillator()
+    this.oscillators.push(o)
+    return o
+  }
+  createBufferSource(): FakeBufferSource {
+    const s = new FakeBufferSource()
+    this.sources.push(s)
+    return s
+  }
+  createBiquadFilter(): FakeFilter {
+    return new FakeFilter()
+  }
+  createBuffer(_channels: number, len: number): FakeBuffer {
+    return new FakeBuffer(1, len)
+  }
+  resume(): Promise<void> {
+    this.resumeCalls++
+    if (this.opts.resumeRejects) return Promise.reject(new Error('blocked'))
+    this.state = 'running'
+    return Promise.resolve()
+  }
+  close(): Promise<void> {
+    this.closeCalls++
+    if (this.opts.closeRejects) return Promise.reject(new Error('close failed'))
+    this.state = 'closed'
+    return Promise.resolve()
+  }
+}
+
+const originalAudioContext = (globalThis as { AudioContext?: unknown }).AudioContext
+
+function installFakeAudio(opts: FakeCtxOptions = {}): FakeAudioContext {
+  let created: FakeAudioContext | null = null
+  const Ctor = function (this: unknown) {
+    created = new FakeAudioContext(opts)
+    return created
+  }
+  Object.defineProperty(globalThis, 'AudioContext', {
+    value: Ctor as unknown as typeof AudioContext,
+    configurable: true,
+    writable: true,
+  })
+  return new Proxy({} as FakeAudioContext, {
+    get(_target, prop) {
+      if (!created) throw new Error('AudioContext has not been constructed yet')
+      const value = (created as unknown as Record<PropertyKey, unknown>)[prop]
+      return typeof value === 'function' ? value.bind(created) : value
+    },
+  })
+}
+
+function restoreAudioContext(): void {
+  if (originalAudioContext === undefined) {
+    delete (globalThis as { AudioContext?: unknown }).AudioContext
+  } else {
+    Object.defineProperty(globalThis, 'AudioContext', {
+      value: originalAudioContext,
+      configurable: true,
+      writable: true,
+    })
+  }
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  restoreAudioContext()
+})
+
+describe('AudioSystem with fake WebAudio', () => {
+  it('creates and resumes the context lazily on first gesture', () => {
+    const ctx = installFakeAudio()
+    const audio = new AudioSystem()
+    expect(audio.play('select')).toBeUndefined() // no throw
+    expect(ctx.resumeCalls).toBeGreaterThanOrEqual(1)
+    expect(ctx.oscillators.length).toBeGreaterThan(0)
+    // 1s deterministic noise buffer was built
+    expect(ctx.sources.length).toBe(0) // noise only used by some SFX
+    audio.play('explosion_big')
+    expect(ctx.sources.length).toBeGreaterThan(0)
+  })
+
+  it('startBgm is idempotent and stopBgm clears the single scheduler interval', () => {
+    const ctx = installFakeAudio()
+    const intervalSpy = vi.spyOn(globalThis, 'setInterval')
+    const audio = new AudioSystem()
+    expect(audio.isBgmPlaying()).toBe(false)
+    audio.startBgm()
+    expect(audio.isBgmPlaying()).toBe(true)
+    expect(ctx.oscillators.length).toBeGreaterThan(0)
+    const countAfterFirst = ctx.oscillators.length
+    audio.startBgm()
+    audio.startBgm()
+    expect(intervalSpy).toHaveBeenCalledTimes(1)
+    expect(ctx.oscillators.length).toBe(countAfterFirst)
+    audio.stopBgm()
+    expect(audio.isBgmPlaying()).toBe(false)
+    audio.startBgm()
+    expect(audio.isBgmPlaying()).toBe(true)
+    expect(intervalSpy).toHaveBeenCalledTimes(2)
+    audio.stopBgm()
+  })
+
+  it('mute toggles the master gain between 0 and MASTER_VOLUME', () => {
+    const ctx = installFakeAudio()
+    const audio = new AudioSystem()
+    audio.play('select')
+    const master = ctx.gains[0]
+    expect(master.gain.value).toBe(MASTER_VOLUME)
+    audio.setMuted(true)
+    expect(audio.isMuted()).toBe(true)
+    expect(master.gain.value).toBe(0)
+    audio.setMuted(false)
+    expect(audio.isMuted()).toBe(false)
+    expect(master.gain.value).toBe(MASTER_VOLUME)
+  })
+
+  it('keeps mute before context creation and applies it to the new master gain', () => {
+    const ctx = installFakeAudio()
+    const audio = new AudioSystem()
+    audio.setMuted(true)
+    audio.startBgm()
+    expect(ctx.gains[0].gain.value).toBe(0)
+    audio.stopBgm()
+  })
+
+  it('swallows resume/close promise rejections and is safe after destroy', async () => {
+    const ctx = installFakeAudio({ resumeRejects: true, closeRejects: true })
+    const audio = new AudioSystem()
+    expect(() => audio.play('select')).not.toThrow()
+    expect(() => audio.startBgm()).not.toThrow()
+    expect(() => audio.stopBgm()).not.toThrow()
+    expect(() => audio.destroy()).not.toThrow()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(ctx.closeCalls).toBe(1)
+    expect(audio.isBgmPlaying()).toBe(false)
+    // calls after destroy are no-ops and must not recreate a context
+    const before = ctx.resumeCalls
+    audio.play('bomb')
+    audio.startBgm()
+    expect(ctx.resumeCalls).toBe(before)
+    expect(audio.isBgmPlaying()).toBe(false)
   })
 })
 
