@@ -91,13 +91,59 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
   updateBullets(state, dt)
   updatePickups(state, dt)
   resolveCollisions(state)
+  let hiScoreSaved = false
   if (state.boss && !state.boss.alive && state.phase === 'boss') {
     state.phase = 'clear'
     state.events.push({ type: 'stageClear' })
     saveHiScore(state.hiScore)
+    hiScoreSaved = true
   }
-  if (state.gameOver) saveHiScore(state.hiScore)
+  if (state.gameOver && !hiScoreSaved) saveHiScore(state.hiScore)
   state.bullets = state.bullets.filter((b) => b.alive)
+  state.enemies = state.enemies.filter((e) => e.alive)
+  state.pickups = state.pickups.filter((p) => p.alive)
+}
+
+const HOMING_TURN_RATE = 5
+
+function steerHomingBullet(state: GameState, bullet: GameState['bullets'][number], dt: number): void {
+  let nearest: { x: number; y: number } | null = null
+  let bestD2 = Infinity
+
+  for (const enemy of state.enemies) {
+    if (!enemy.alive) continue
+    const dx = enemy.x - bullet.x
+    const dy = enemy.y - bullet.y
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestD2) {
+      bestD2 = d2
+      nearest = enemy
+    }
+  }
+  if (state.boss && state.boss.alive) {
+    const dx = state.boss.x - bullet.x
+    const dy = state.boss.y - bullet.y
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestD2) {
+      bestD2 = d2
+      nearest = state.boss
+    }
+  }
+  if (!nearest || bestD2 === 0) return
+
+  const speed = Math.hypot(bullet.vx, bullet.vy)
+  if (speed === 0) return
+
+  const current = Math.atan2(bullet.vy, bullet.vx)
+  const desired = Math.atan2(nearest.y - bullet.y, nearest.x - bullet.x)
+  let diff = desired - current
+  while (diff > Math.PI) diff -= Math.PI * 2
+  while (diff < -Math.PI) diff += Math.PI * 2
+
+  const maxTurn = HOMING_TURN_RATE * dt
+  const angle = Math.abs(diff) <= maxTurn ? desired : current + Math.sign(diff) * maxTurn
+  bullet.vx = Math.cos(angle) * speed
+  bullet.vy = Math.sin(angle) * speed
 }
 
 /**
@@ -105,11 +151,12 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
  * enemy/boss, ticks age, culls off-screen bullets (CULL_MARGIN outside WORLD_W/H).
  */
 export function updateBullets(state: GameState, dt: number): void {
-  // TODO(W1): movement, homing steering, culling. Homing: find nearest live target
-  // (enemies + boss) and rotate velocity toward it at a turn rate; damage/radius unchanged.
   for (const b of state.bullets) {
     if (!b.alive) continue
     b.age += dt
+    if (b.homing && b.owner === 'player') {
+      steerHomingBullet(state, b, dt)
+    }
     b.x += b.vx * dt
     b.y += b.vy * dt
     if (

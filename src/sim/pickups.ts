@@ -1,18 +1,34 @@
 /**
  * Pickup spawning, drifting, collecting. OWNER: W1 (core-systems).
  */
+import {
+  MAX_MISSILE_LEVEL,
+  MAX_WEAPON_LEVEL,
+  PICKUP_MAGNET_RADIUS,
+  PICKUP_MAGNET_SPEED,
+  PLAYER_MAX_BOMBS,
+  SCORE_MEDAL,
+  WORLD_H,
+  WORLD_W,
+} from './constants'
+import { addScore } from './scoring'
 import type { GameState, Pickup, PickupKind } from './types'
+
+const PICKUP_DRIFT_SPEED = 55
+const MEDAL_DRIFT_SPEED = 70
+const PICKUP_CULL_MARGIN_X = 60
+const PICKUP_CULL_MARGIN_Y = 40
+const FULL_PICKUP_BONUS = 1000
 
 /** Creates a pickup at (x, y). Called by enemies/boss on drops and by tests. */
 export function spawnPickup(state: GameState, x: number, y: number, kind: PickupKind): Pickup {
-  // TODO(W1): create Pickup with id = state.nextId++, slight drift, alive = true, push to state.pickups
   const pickup: Pickup = {
     id: state.nextId++,
     kind,
     x,
     y,
     vx: 0,
-    vy: 60,
+    vy: kind === 'medal' ? MEDAL_DRIFT_SPEED : PICKUP_DRIFT_SPEED,
     age: 0,
     alive: true,
   }
@@ -22,18 +38,86 @@ export function spawnPickup(state: GameState, x: number, y: number, kind: Pickup
 
 /** Moves pickups, applies magnet toward the player, culls those far below the screen. */
 export function updatePickups(state: GameState, dt: number): void {
-  // TODO(W1): drift, magnet within PICKUP_MAGNET_RADIUS, cull below WORLD_H + margin
+  const player = state.player
   for (const p of state.pickups) {
+    if (!p.alive) continue
     p.age += dt
-    p.x += p.vx * dt
-    p.y += p.vy * dt
+
+    let magnetized = false
+    if (player.alive) {
+      const dx = player.x - p.x
+      const dy = player.y - p.y
+      const d2 = dx * dx + dy * dy
+      if (d2 <= PICKUP_MAGNET_RADIUS * PICKUP_MAGNET_RADIUS) {
+        magnetized = true
+        const dist = Math.sqrt(d2)
+        if (dist > 0) {
+          const step = Math.min(dist, PICKUP_MAGNET_SPEED * dt)
+          p.x += (dx / dist) * step
+          p.y += (dy / dist) * step
+        }
+      }
+    }
+
+    if (!magnetized) {
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+    }
+
+    if (
+      p.y > WORLD_H + PICKUP_CULL_MARGIN_Y ||
+      p.x < -PICKUP_CULL_MARGIN_X ||
+      p.x > WORLD_W + PICKUP_CULL_MARGIN_X
+    ) {
+      p.alive = false
+    }
   }
-  state.pickups = state.pickups.filter((p) => p.alive && p.y < 900)
 }
 
 /** Applies the pickup effect to the player and emits events. */
 export function collectPickup(state: GameState, pickup: Pickup): void {
-  // TODO(W1): apply effect per kind (red/blue/missile/bomb/medal), clamp levels/bombs,
-  // mark pickup.alive = false, emit { type: 'powerup', ... } and { type: 'sfx', name: 'powerup' }
+  if (!pickup.alive) return
+  const p = state.player
+
+  switch (pickup.kind) {
+    case 'red':
+      if (p.weapon === 'vulcan') {
+        p.weaponLevel = Math.min(MAX_WEAPON_LEVEL, p.weaponLevel + 1)
+      } else {
+        p.weapon = 'vulcan'
+        p.weaponLevel = 1
+      }
+      break
+    case 'blue':
+      if (p.weapon === 'laser') {
+        p.weaponLevel = Math.min(MAX_WEAPON_LEVEL, p.weaponLevel + 1)
+      } else {
+        p.weapon = 'laser'
+        p.weaponLevel = 1
+      }
+      break
+    case 'missile':
+      if (p.missileLevel >= MAX_MISSILE_LEVEL) {
+        p.missileLevel = MAX_MISSILE_LEVEL
+        addScore(state, FULL_PICKUP_BONUS)
+      } else {
+        p.missileLevel += 1
+      }
+      break
+    case 'bomb':
+      if (p.bombs >= PLAYER_MAX_BOMBS) {
+        p.bombs = PLAYER_MAX_BOMBS
+        addScore(state, FULL_PICKUP_BONUS)
+      } else {
+        p.bombs += 1
+      }
+      break
+    case 'medal':
+      addScore(state, SCORE_MEDAL)
+      break
+  }
+
   pickup.alive = false
+  state.events.push({ type: 'powerup', x: pickup.x, y: pickup.y, kind: pickup.kind })
+  state.events.push({ type: 'sfx', name: 'powerup' })
 }
