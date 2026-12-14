@@ -81,6 +81,8 @@ export function createGame(seed?: number, hiScore = 0): GameState {
  * Events accumulate in state.events; the renderer clears state.events after consuming them.
  */
 export function stepGame(state: GameState, input: InputState, dt: number): void {
+  if (!Number.isFinite(dt) || dt <= 0) return
+  dt = Math.min(dt, 0.25)
   if (state.gameOver || state.phase === 'clear') return
   state.time += dt
   updatePlayer(state, input, dt)

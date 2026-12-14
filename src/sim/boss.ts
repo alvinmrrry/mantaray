@@ -8,12 +8,12 @@ import { addScore } from './scoring'
 import { spawnEnemyBullet } from './enemies'
 import type { BossState, GameState } from './types'
 
-const BOSS_MAX_HP = 1400
+const BOSS_MAX_HP = 3600
 const BOSS_RADIUS = 56
 const BOSS_START_Y = -90
 const BOSS_ENTRY_Y = 130
 const BOSS_ENTRY_DURATION = 2
-const BOSS_STRAFE_AMPLITUDE = 120
+const BOSS_STRAFE_AMPLITUDE = 80
 
 /** Creates the boss at the top of the playfield and stores it in state.boss. */
 export function spawnBoss(state: GameState): void {
@@ -68,10 +68,10 @@ function bossVolleySfx(state: GameState, probability: number): void {
 }
 
 function firePhaseOne(state: GameState, muzzleX: number, muzzleY: number, base: number): void {
-  // Wide 7-bullet fan spanning ±35 degrees.
-  const count = 7
-  const spread = (70 * Math.PI) / 180
-  const speed = 155
+  // Wide 13-bullet fan spanning ±52 degrees.
+  const count = 13
+  const spread = (104 * Math.PI) / 180
+  const speed = 160
   for (let i = 0; i < count; i++) {
     const angle = base - spread / 2 + (i * spread) / (count - 1)
     spawnEnemyBullet(
@@ -89,9 +89,9 @@ function firePhaseOne(state: GameState, muzzleX: number, muzzleY: number, base: 
 }
 
 function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: number): void {
-  // Aimed needle burst plus two slow heavy orbs.
-  const needleSpeed = 280
-  for (const offset of [-0.14, 0, 0.14]) {
+  // Aimed 4-needle fan plus six slow heavy orbs.
+  const needleSpeed = 290
+  for (const offset of [-0.24, -0.08, 0.08, 0.24]) {
     const angle = base + offset
     spawnEnemyBullet(
       state,
@@ -104,8 +104,8 @@ function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: 
       1,
     )
   }
-  const bigSpeed = 125
-  for (const offset of [-0.28, 0.28]) {
+  const bigSpeed = 130
+  for (const offset of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5]) {
     const angle = base + offset
     spawnEnemyBullet(
       state,
@@ -128,10 +128,10 @@ function firePhaseThree(
   base: number,
   timer: number,
 ): void {
-  // Rotating 14-bullet radial ring plus an aimed needle fan.
-  const ringCount = 14
-  const spin = timer * 1.1
-  const orbSpeed = 145
+  // Rotating 26-bullet radial ring plus a narrow aimed needle fan.
+  const ringCount = 26
+  const spin = timer * 0.95
+  const orbSpeed = 135
   for (let i = 0; i < ringCount; i++) {
     const angle = spin + (i * Math.PI * 2) / ringCount
     spawnEnemyBullet(
@@ -145,9 +145,9 @@ function firePhaseThree(
       1,
     )
   }
-  const needleSpeed = 285
-  const needles = 5
-  const spread = 0.52
+  const needleSpeed = 290
+  const needles = 4
+  const spread = 0.48
   for (let i = 0; i < needles; i++) {
     const angle = base - spread / 2 + (i * spread) / (needles - 1)
     spawnEnemyBullet(
@@ -191,7 +191,7 @@ export function updateBoss(state: GameState, dt: number): void {
 
   syncBossPhase(state, boss)
 
-  // Slow side-to-side strafing within x = 120..360.
+  // Slow side-to-side strafing within x = 160..320 (inside the 120..360 window).
   const strafeRate = boss.phase === 1 ? 0.75 : boss.phase === 2 ? 0.9 : 1.1
   boss.x = clamp(
     WORLD_W / 2 + Math.sin(boss.timer * strafeRate) * BOSS_STRAFE_AMPLITUDE,
@@ -204,13 +204,13 @@ export function updateBoss(state: GameState, dt: number): void {
   const muzzleY = boss.y + boss.radius * 0.6
   const base = aimAngleAtPlayer(state, muzzleX, muzzleY)
 
-  if (boss.phase === 1 && boss.fireTimer >= 1.1) {
+  if (boss.phase === 1 && boss.fireTimer >= 0.85) {
     boss.fireTimer = 0
     firePhaseOne(state, muzzleX, muzzleY, base)
-  } else if (boss.phase === 2 && boss.fireTimer >= 0.9) {
+  } else if (boss.phase === 2 && boss.fireTimer >= 0.85) {
     boss.fireTimer = 0
     firePhaseTwo(state, muzzleX, muzzleY, base)
-  } else if (boss.phase === 3 && boss.fireTimer >= 0.8) {
+  } else if (boss.phase === 3 && boss.fireTimer >= 0.85) {
     firePhaseThree(state, muzzleX, muzzleY, base, boss.timer)
     boss.fireTimer = 0
   }
@@ -229,7 +229,9 @@ export function damageBoss(
   hitX: number,
   hitY: number,
 ): void {
-  if (!boss.alive) return
+  // Boss is invulnerable during its entry (phase 0) so phase transitions cannot
+  // be skipped or emitted twice before the fight properly starts.
+  if (!boss.alive || boss.phase === 0) return
 
   boss.hp = Math.max(0, boss.hp - damage)
   state.events.push({ type: 'hit', x: hitX, y: hitY })
