@@ -5,6 +5,7 @@ import type { GameState } from './types'
 
 /** Adds points to the score and keeps hiScore at least equal to score. */
 export function addScore(state: GameState, points: number): void {
+  if (!Number.isFinite(points)) return
   state.score += points
   if (state.score > state.hiScore) state.hiScore = state.score
 }
@@ -12,20 +13,21 @@ export function addScore(state: GameState, points: number): void {
 const HI_SCORE_KEY = 'mantaray.hiscore.v1'
 
 export function loadHiScore(): number {
-  // TODO(W1): read from localStorage, guard against missing storage and invalid values
   try {
     const raw = globalThis.localStorage?.getItem(HI_SCORE_KEY)
-    const n = raw ? Number.parseInt(raw, 10) : 0
-    return Number.isFinite(n) && n > 0 ? n : 0
+    if (raw === null || raw === undefined || raw === '') return 0
+    const n = Number(raw)
+    if (!Number.isFinite(n) || n <= 0) return 0
+    return Math.floor(n)
   } catch {
     return 0
   }
 }
 
 export function saveHiScore(score: number): void {
-  // TODO(W1): persist to localStorage, guard against missing storage
   try {
-    globalThis.localStorage?.setItem(HI_SCORE_KEY, String(Math.max(0, Math.floor(score))))
+    const n = Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0
+    globalThis.localStorage?.setItem(HI_SCORE_KEY, String(n))
   } catch {
     /* ignore */
   }
