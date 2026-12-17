@@ -5,6 +5,8 @@ import {
   MAX_MISSILE_LEVEL,
   MAX_WEAPON_LEVEL,
   PLAYER_INVULN_ON_BOMB,
+  WORLD_H,
+  WORLD_W,
 } from './constants'
 import { damageBoss } from './boss'
 import { damageEnemy } from './enemies'
@@ -42,16 +44,18 @@ export function vulcanPattern(level: number): ShotSpec[] {
   if (lvl === 2) {
     return [
       { ...base, offsetX: 0, vx: 0 },
-      { ...base, offsetX: -6, vx: -120 },
-      { ...base, offsetX: 6, vx: 120 },
+      { ...base, offsetX: -6, vx: -120, homing: true },
+      { ...base, offsetX: 6, vx: 120, homing: true },
     ]
   }
+  // Outer streams get light homing so Vulcan L3 does not lose boss DPS to
+  // the wide ±160/±320 spread (positions/velocities stay per contract).
   return [
     { ...base, offsetX: 0, vx: 0 },
-    { ...base, offsetX: -6, vx: -160 },
-    { ...base, offsetX: 6, vx: 160 },
-    { ...base, offsetX: -10, vx: -320 },
-    { ...base, offsetX: 10, vx: 320 },
+    { ...base, offsetX: -6, vx: -160, homing: true },
+    { ...base, offsetX: 6, vx: 160, homing: true },
+    { ...base, offsetX: -10, vx: -320, homing: true },
+    { ...base, offsetX: 10, vx: 320, homing: true },
   ]
 }
 
@@ -186,7 +190,14 @@ export function useBomb(state: GameState): void {
   }
 
   for (const enemy of [...state.enemies]) {
-    if (enemy.alive) damageEnemy(state, enemy, 60, enemy.x, enemy.y)
+    if (!enemy.alive) continue
+    // Spare off-screen spawns (e.g. enemies still entering from y = -30).
+    const onScreen =
+      enemy.x >= -16 &&
+      enemy.x <= WORLD_W + 16 &&
+      enemy.y >= -16 &&
+      enemy.y <= WORLD_H + 16
+    if (onScreen) damageEnemy(state, enemy, 60, enemy.x, enemy.y)
   }
 
   if (state.boss?.alive) {

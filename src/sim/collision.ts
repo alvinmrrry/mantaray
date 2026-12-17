@@ -7,7 +7,7 @@ import { damageBoss } from './boss'
 import { damageEnemy } from './enemies'
 import { hitPlayer } from './player'
 import { collectPickup } from './pickups'
-import type { GameState } from './types'
+import type { Bullet, GameState } from './types'
 
 /** Circle-vs-circle overlap test. */
 export function circleHit(
@@ -22,6 +22,33 @@ export function circleHit(
   const dy = ay - by
   const r = ar + br
   return dx * dx + dy * dy <= r * r
+}
+
+/**
+ * Per-bullet pierce bookkeeping. Keyed by the bullet object so it is GC-safe
+ * and fresh per state/run (no shared mutable game state, no types.ts change).
+ * A piercing bullet damages each enemy id and the boss at most once.
+ */
+const pierceEnemyHits = new WeakMap<Bullet, Set<number>>()
+const pierceBossHits = new WeakSet<Bullet>()
+
+function pierceCanHitEnemy(bullet: Bullet, enemyId: number): boolean {
+  if (!bullet.pierce) return true
+  let hits = pierceEnemyHits.get(bullet)
+  if (!hits) {
+    hits = new Set<number>()
+    pierceEnemyHits.set(bullet, hits)
+  }
+  if (hits.has(enemyId)) return false
+  hits.add(enemyId)
+  return true
+}
+
+function pierceCanHitBoss(bullet: Bullet): boolean {
+  if (!bullet.pierce) return true
+  if (pierceBossHits.has(bullet)) return false
+  pierceBossHits.add(bullet)
+  return true
 }
 
 /**
@@ -42,10 +69,13 @@ export function resolveCollisions(state: GameState): void {
       if (!bullet.alive) break
       if (!enemy.alive) continue
       if (circleHit(bullet.x, bullet.y, bullet.radius, enemy.x, enemy.y, enemy.radius)) {
-        damageEnemy(state, enemy, bullet.damage, bullet.x, bullet.y)
         if (!bullet.pierce) {
+          damageEnemy(state, enemy, bullet.damage, bullet.x, bullet.y)
           bullet.alive = false
           break
+        }
+        if (pierceCanHitEnemy(bullet, enemy.id)) {
+          damageEnemy(state, enemy, bullet.damage, bullet.x, bullet.y)
         }
       }
     }
@@ -61,14 +91,32 @@ export function resolveCollisions(state: GameState): void {
           state.boss.radius,
         )
       ) {
-        damageBoss(state, state.boss, bullet.damage, bullet.x, bullet.y)
-        if (!bullet.pierce) bullet.alive = false
+        if (!bullet.pierce) {
+          damageBoss(state, state.boss, bullet.damage, bullet.x, bullet.y)
+          bullet.alive = false
+        } else if (pierceCanHitBoss(bullet)) {
+          damageBoss(state, state.boss, bullet.damage, bullet.x, bullet.y)
+        }
       }
     }
   }
 
+  // Once the boss is down, the stage is won: do not let leftover enemy fire or
+  // body contact steal the victory on the same step. Clear enemy bullets too.
+  const bossDown = state.boss !== null && !state.boss.alive
+  if (bossDown) {
+    for (const bullet of state.bullets) {
+      if (bullet.alive && bullet.owner === 'enemy') bullet.alive = false
+    }
+  }
+
+  // A vulnerable player takes hits and removes the colliding bullet/enemy.
+  // During respawn/bomb invulnerability bullets pass through and enemies are
+  // left untouched (no free bullet vacuum / ramming kills).
+  const vulnerable = state.player.alive && state.player.invuln <= 0 && !state.gameOver
+
   // 2. enemy bullets vs live player.
-  if (state.player.alive) {
+  if (!bossDown && vulnerable) {
     for (const bullet of state.bullets) {
       if (!bullet.alive || bullet.owner !== 'enemy') continue
       if (!state.player.alive) break
@@ -89,7 +137,7 @@ export function resolveCollisions(state: GameState): void {
   }
 
   // 3. enemy bodies / boss body vs live player.
-  if (state.player.alive) {
+  if (!bossDown && vulnerable) {
     for (const enemy of state.enemies) {
       if (!enemy.alive) continue
       if (!state.player.alive) break

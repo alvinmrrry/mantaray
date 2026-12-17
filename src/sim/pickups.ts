@@ -44,7 +44,9 @@ export function updatePickups(state: GameState, dt: number): void {
     p.age += dt
 
     let magnetized = false
-    if (player.alive) {
+    const inPlayfield =
+      p.x >= 0 && p.x <= WORLD_W && p.y >= 0 && p.y <= WORLD_H
+    if (player.alive && inPlayfield) {
       const dx = player.x - p.x
       const dy = player.y - p.y
       const d2 = dx * dx + dy * dy

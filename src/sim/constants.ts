@@ -32,8 +32,8 @@ export const CULL_MARGIN = 40
 /** Pickup collection radius. */
 export const PICKUP_RADIUS = 16
 /** Pickup magnet distance: within this radius pickups drift toward the player. */
-export const PICKUP_MAGNET_RADIUS = 90
-export const PICKUP_MAGNET_SPEED = 260
+export const PICKUP_MAGNET_RADIUS = 300
+export const PICKUP_MAGNET_SPEED = 340
 
 /** Score values. */
 export const SCORE_MEDAL = 500
