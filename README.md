@@ -21,7 +21,7 @@ Deployed to GitHub Pages: <https://alvinmrrry.github.io/mantaray/>
   powerup toasts, stage-clear/boss-warning banners, PAUSED overlay and a mute indicator.
 - **Presentation polish**: additive bullet/missile glow, trails, pooled particle explosions,
   shockwaves, screen shake, bomb flash, drifting title-screen ships and responsive FIT scaling
-  (logical 480×800 playfield, desktop keyboard only).
+  (logical 480×800 playfield, desktop keyboard and smartphone touch controls).
 - **Audio**: WebAudio synthesized SFX for every game event plus one looping 140 BPM stage BGM,
   started on the first user gesture (Enter on Title). BGM never stacks across restarts; `M` mutes
   and unmutes at any time with visible feedback.
@@ -38,7 +38,10 @@ Deployed to GitHub Pages: <https://alvinmrrry.github.io/mantaray/>
 | Enter | Start from Title / return to Title from Game Over |
 | M | Mute / unmute sound |
 
-Keyboard only; desktop browsers. Touch controls are not included.
+**Smartphone / touch controls**:
+- Tap Title / Game Over to start or return; tap `[M] SOUND` or the HUD `||` pause icon anytime.
+- Drag anywhere on the playfield for relative 1:1 ship steering (auto-fire enabled by default, toggleable via `AUTO`).
+- Tap the on-screen `BOMB` button to fire a bomb while steering with your other thumb.
 
 ## Development
 

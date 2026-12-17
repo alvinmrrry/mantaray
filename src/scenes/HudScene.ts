@@ -6,7 +6,14 @@
 import Phaser from 'phaser'
 import type { GameScene } from './GameScene'
 import { sharedAudio } from '../audio/AudioSystem'
-import { muteLabel, padScore, UI_FONT as MONO } from '../render/uiHelpers'
+import {
+  DISPLAY_FONT,
+  muteLabel,
+  padScore,
+  UI_FONT as MONO,
+  UI_THEME,
+} from '../render/uiHelpers'
+import { drawChamferPanel, drawChamferPill } from '../render/uiFrame'
 
 type Toggleable = { setVisible(value: boolean): unknown }
 
@@ -21,23 +28,37 @@ export class HudScene extends Phaser.Scene {
   private bossName!: Phaser.GameObjects.Text
   private bossBarBg!: Phaser.GameObjects.Rectangle
   private bossBarFill!: Phaser.GameObjects.Rectangle
+  private bossBarTicks!: Phaser.GameObjects.Graphics
   private bossUi: Toggleable[] = []
 
   private warningBand!: Phaser.GameObjects.Rectangle
+  private warningLines!: Phaser.GameObjects.Graphics
   private warningText!: Phaser.GameObjects.Text
   private warningSub!: Phaser.GameObjects.Text
   private warningUi: Toggleable[] = []
 
   private clearBand!: Phaser.GameObjects.Rectangle
+  private clearLines!: Phaser.GameObjects.Graphics
   private clearText!: Phaser.GameObjects.Text
   private clearSub!: Phaser.GameObjects.Text
   private clearUi: Toggleable[] = []
 
   private pauseDim!: Phaser.GameObjects.Rectangle
+  private pauseCard!: Phaser.GameObjects.Graphics
+  private pauseHit!: Phaser.GameObjects.Zone
   private pauseText!: Phaser.GameObjects.Text
   private pauseSub!: Phaser.GameObjects.Text
   private pauseHelp!: Phaser.GameObjects.Text
   private pauseUi: Toggleable[] = []
+
+  private bombBtnFrame!: Phaser.GameObjects.Graphics
+  private bombBtnIcon!: Phaser.GameObjects.Image
+  private bombBtnText!: Phaser.GameObjects.Text
+  private bombBtnHit!: Phaser.GameObjects.Zone
+  private autoBtnFrame!: Phaser.GameObjects.Graphics
+  private autoBtnText!: Phaser.GameObjects.Text
+  private autoBtnHit!: Phaser.GameObjects.Zone
+  private touchUi: Toggleable[] = []
 
   private toastText!: Phaser.GameObjects.Text
   private muteText!: Phaser.GameObjects.Text
@@ -50,11 +71,29 @@ export class HudScene extends Phaser.Scene {
     const W = this.scale.width
     const H = this.scale.height
 
-    // top bar backing for readability over gameplay
-    this.add.rectangle(0, 0, W, 62, 0x05060f, 0.42).setOrigin(0, 0).setDepth(0)
-    this.add.rectangle(0, 62, W, 2, 0x22d3ee, 0.22).setOrigin(0, 0).setDepth(0)
+    // Sleek tactical glass HUD bar
+    const hudFrame = this.add.graphics().setDepth(0)
+    hudFrame.fillStyle(UI_THEME.bgDeep, 0.74)
+    hudFrame.fillRect(0, 0, W, 62)
+    hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.34)
+    hudFrame.beginPath()
+    hudFrame.moveTo(0, 62)
+    hudFrame.lineTo(W, 62)
+    hudFrame.strokePath()
+    // Subtle vertical telemetry separators on the bottom row
+    hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.18)
+    for (const sx of [72, 148, 344]) {
+      hudFrame.beginPath()
+      hudFrame.moveTo(sx, 32)
+      hudFrame.lineTo(sx, 54)
+      hudFrame.strokePath()
+    }
+    // Corner accent ticks
+    hudFrame.fillStyle(UI_THEME.accentCyan, 0.65)
+    hudFrame.fillRect(0, 61, 26, 2)
+    hudFrame.fillRect(W - 26, 61, 26, 2)
 
-    const stroke = (t: Phaser.GameObjects.Text, color = '#05060f', thickness = 4) =>
+    const stroke = (t: Phaser.GameObjects.Text, color: string = UI_THEME.strokeDark, thickness = 4) =>
       t.setStroke(color, thickness)
 
     this.scoreText = stroke(
@@ -63,7 +102,7 @@ export class HudScene extends Phaser.Scene {
           fontFamily: MONO,
           fontSize: '17px',
           fontStyle: 'bold',
-          color: '#f8fafc',
+          color: UI_THEME.textPrimary,
         })
         .setDepth(2),
     )
@@ -73,41 +112,41 @@ export class HudScene extends Phaser.Scene {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
-          color: '#fde68a',
+          color: UI_THEME.textGold,
         })
         .setOrigin(1, 0)
         .setDepth(2),
     )
 
-    this.add.image(20, 38, 'player').setScale(0.55).setDepth(2)
+    this.add.image(20, 41, 'player').setScale(0.55).setDepth(2)
     this.shipsText = stroke(
       this.add
-        .text(33, 30, '×2', {
+        .text(33, 33, '×2', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#e2e8f0',
         })
         .setDepth(2),
-      '#05060f',
+      UI_THEME.strokeDark,
       3,
     )
-    this.add.image(92, 38, 'pickup-bomb').setScale(0.65).setDepth(2)
+    this.add.image(92, 41, 'pickup-bomb').setScale(0.65).setDepth(2)
     this.bombsText = stroke(
       this.add
-        .text(105, 30, '×2', {
+        .text(105, 33, '×2', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#fed7aa',
         })
         .setDepth(2),
-      '#05060f',
+      UI_THEME.strokeDark,
       3,
     )
     this.weaponText = stroke(
       this.add
-        .text(162, 30, 'VULCAN Lv1', {
+        .text(162, 33, 'VULCAN Lv1', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
@@ -117,11 +156,11 @@ export class HudScene extends Phaser.Scene {
     )
     this.mslText = stroke(
       this.add
-        .text(W - 12, 30, 'MSL Lv0', {
+        .text(W - 12, 33, 'MSL Lv0', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
-          color: '#64748b',
+          color: UI_THEME.textMuted,
         })
         .setOrigin(1, 0)
         .setDepth(2),
@@ -130,11 +169,12 @@ export class HudScene extends Phaser.Scene {
     // --- Boss HP bar ------------------------------------------------------
     this.bossName = stroke(
       this.add
-        .text(W / 2, 74, 'BOSS · IRON MANTA', {
-          fontFamily: MONO,
-          fontSize: '14px',
+        .text(W / 2, 76, 'BOSS · IRON MANTA', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '12px',
           fontStyle: 'bold',
-          color: '#fecaca',
+          color: '#fecdd3',
+          letterSpacing: 2,
         })
         .setOrigin(0.5)
         .setDepth(3),
@@ -142,130 +182,331 @@ export class HudScene extends Phaser.Scene {
       4,
     )
     this.bossBarBg = this.add
-      .rectangle(W / 2, 94, 360, 14, 0x0b1120, 0.82)
+      .rectangle(W / 2, 96, 362, 14, UI_THEME.panelFill, 0.88)
       .setDepth(3)
-      .setStrokeStyle(2, 0x7f1d1d, 0.95)
+      .setStrokeStyle(1.5, 0x9f1239, 0.95)
     this.bossBarFill = this.add
-      .rectangle(62, 94, 356, 8, 0xef4444, 1)
+      .rectangle(62, 96, 356, 8, 0xef4444, 1)
       .setOrigin(0, 0.5)
       .setDepth(3)
-    this.bossUi = [this.bossName, this.bossBarBg, this.bossBarFill]
+    this.bossBarTicks = this.add.graphics().setDepth(4)
+    this.bossBarTicks.lineStyle(1.5, UI_THEME.bgDeep, 0.9)
+    for (const frac of [1 / 3, 2 / 3]) {
+      const tx = Math.round(62 + 356 * frac)
+      this.bossBarTicks.beginPath()
+      this.bossBarTicks.moveTo(tx, 91)
+      this.bossBarTicks.lineTo(tx, 101)
+      this.bossBarTicks.strokePath()
+    }
+    this.bossUi = [this.bossName, this.bossBarBg, this.bossBarFill, this.bossBarTicks]
 
     // --- Boss warning banner ---------------------------------------------
     this.warningBand = this.add
-      .rectangle(0, 190, W, 86, 0x450a0a, 0.55)
+      .rectangle(0, 190, W, 88, 0x3b0712, 0.72)
       .setOrigin(0, 0)
       .setDepth(3)
+    this.warningLines = this.add.graphics().setDepth(4)
+    this.warningLines.lineStyle(1.5, UI_THEME.accentCrimson, 0.85)
+    this.warningLines.beginPath()
+    this.warningLines.moveTo(0, 190)
+    this.warningLines.lineTo(W, 190)
+    this.warningLines.moveTo(0, 278)
+    this.warningLines.lineTo(W, 278)
+    this.warningLines.strokePath()
+
     this.warningText = stroke(
       this.add
-        .text(W / 2, 216, 'WARNING', {
-          fontFamily: MONO,
-          fontSize: '44px',
+        .text(W / 2, 220, 'WARNING', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '40px',
           fontStyle: 'bold',
-          color: '#ff3b3b',
+          color: '#fb7185',
+          letterSpacing: 8,
         })
         .setOrigin(0.5)
         .setDepth(4),
       '#2a0505',
-      8,
+      6,
     )
     this.warningSub = stroke(
       this.add
-        .text(W / 2, 254, 'BOSS APPROACHING', {
-          fontFamily: MONO,
-          fontSize: '16px',
+        .text(W / 2, 256, 'BOSS APPROACHING', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '13px',
           fontStyle: 'bold',
-          color: '#fca5a5',
+          color: '#fecdd3',
+          letterSpacing: 4,
         })
         .setOrigin(0.5)
         .setDepth(4),
       '#2a0505',
       4,
     )
-    this.warningUi = [this.warningBand, this.warningText, this.warningSub]
+    this.warningUi = [this.warningBand, this.warningLines, this.warningText, this.warningSub]
 
     // --- Stage clear banner ----------------------------------------------
     this.clearBand = this.add
-      .rectangle(0, 198, W, 98, 0x052e2b, 0.55)
+      .rectangle(0, 196, W, 100, 0x042f2e, 0.72)
       .setOrigin(0, 0)
       .setDepth(3)
+    this.clearLines = this.add.graphics().setDepth(4)
+    this.clearLines.lineStyle(1.5, UI_THEME.accentTeal, 0.85)
+    this.clearLines.beginPath()
+    this.clearLines.moveTo(0, 196)
+    this.clearLines.lineTo(W, 196)
+    this.clearLines.moveTo(0, 296)
+    this.clearLines.lineTo(W, 296)
+    this.clearLines.strokePath()
+
     this.clearText = stroke(
       this.add
-        .text(W / 2, 226, 'STAGE CLEAR!', {
-          fontFamily: MONO,
-          fontSize: '42px',
+        .text(W / 2, 228, 'STAGE CLEAR!', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '38px',
           fontStyle: 'bold',
           color: '#fde047',
+          letterSpacing: 4,
         })
         .setOrigin(0.5)
         .setDepth(4),
       '#451a03',
-      8,
+      6,
     )
     this.clearSub = stroke(
       this.add
         .text(W / 2, 272, '任务完成 · MISSION COMPLETE', {
-          fontFamily: MONO,
-          fontSize: '15px',
+          fontFamily: DISPLAY_FONT,
+          fontSize: '14px',
           fontStyle: 'bold',
-          color: '#86efac',
+          color: '#6ee7b7',
+          letterSpacing: 2,
         })
         .setOrigin(0.5)
         .setDepth(4),
       '#052e16',
       4,
     )
-    this.clearUi = [this.clearBand, this.clearText, this.clearSub]
+    this.clearUi = [this.clearBand, this.clearLines, this.clearText, this.clearSub]
 
-    // --- Pause overlay ----------------------------------------------------
+    // Tappable Pause icon pill (||) inside top HUD bar
+    const pauseIcon = this.add.graphics().setDepth(2)
+    drawChamferPill(pauseIcon, 306, 42, 34, 22, 5, UI_THEME.panelInner, 0.85, UI_THEME.accentCyan, 0.35, 1)
+    pauseIcon.fillStyle(0xe2e8f0, 0.9)
+    pauseIcon.fillRect(301, 36, 3, 12)
+    pauseIcon.fillRect(308, 36, 3, 12)
+    const topPauseHit = this.add
+      .zone(306, 42, 44, 30)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(6)
+    topPauseHit.on(
+      'pointerdown',
+      (
+        _p: Phaser.Input.Pointer,
+        _lx: number,
+        _ly: number,
+        event: Phaser.Types.Input.EventData,
+      ) => {
+        event.stopPropagation()
+        const game = this.scene.get('Game') as GameScene | undefined
+        game?.togglePause?.()
+      },
+    )
+
+    // --- Pause overlay (frosted chamfered modal) -------------------------
     this.pauseDim = this.add
-      .rectangle(0, 0, W, H, 0x020617, 0.56)
+      .rectangle(0, 0, W, H, UI_THEME.bgDeep, 0.64)
       .setOrigin(0, 0)
       .setDepth(20)
+    this.pauseCard = this.add.graphics().setDepth(20)
+    drawChamferPanel(this.pauseCard, {
+      x: W / 2 - 186,
+      y: 312,
+      w: 372,
+      h: 168,
+      cut: 14,
+      fill: UI_THEME.panelFill,
+      fillAlpha: 0.9,
+      stroke: UI_THEME.accentAmber,
+      strokeAlpha: 0.55,
+      accentColor: UI_THEME.accentAmber,
+      accentAlpha: 0.75,
+    })
+
     this.pauseText = stroke(
       this.add
         .text(W / 2, 360, 'PAUSED', {
-          fontFamily: MONO,
-          fontSize: '46px',
+          fontFamily: DISPLAY_FONT,
+          fontSize: '40px',
           fontStyle: 'bold',
-          color: '#facc15',
+          color: '#fde047',
+          letterSpacing: 6,
         })
         .setOrigin(0.5)
         .setDepth(21),
       '#422006',
-      6,
+      5,
     )
     this.pauseSub = stroke(
       this.add
-        .text(W / 2, 414, 'P / ESC 继续 · RESUME', {
-          fontFamily: MONO,
-          fontSize: '16px',
+        .text(W / 2, 412, 'P / ESC 继续 · RESUME', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '15px',
           fontStyle: 'bold',
           color: '#e2e8f0',
+          letterSpacing: 1.5,
         })
         .setOrigin(0.5)
         .setDepth(21),
-      '#05060f',
+      UI_THEME.strokeDark,
       4,
     )
     this.pauseHelp = this.add
-      .text(W / 2, 448, '方向键/WASD 移动 · Z/J/空格 射击 · X/K 炸弹', {
-        fontFamily: MONO,
-        fontSize: '13px',
+      .text(W / 2, 446, '方向键/WASD 移动 · Z/J/空格 射击 · X/K 炸弹', {
+        fontFamily: DISPLAY_FONT,
+        fontSize: '12px',
         color: '#94a3b8',
       })
       .setOrigin(0.5)
       .setDepth(21)
-    this.pauseUi = [this.pauseDim, this.pauseText, this.pauseSub, this.pauseHelp]
+    this.pauseHit = this.add
+      .zone(W / 2, 396, 372, 168)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(23)
+    this.pauseHit.on(
+      'pointerdown',
+      (
+        _p: Phaser.Input.Pointer,
+        _lx: number,
+        _ly: number,
+        event: Phaser.Types.Input.EventData,
+      ) => {
+        event.stopPropagation()
+        const game = this.scene.get('Game') as GameScene | undefined
+        if (game?.isPaused?.()) game.togglePause()
+      },
+    )
+    this.pauseUi = [
+      this.pauseDim,
+      this.pauseCard,
+      this.pauseHit,
+      this.pauseText,
+      this.pauseSub,
+      this.pauseHelp,
+    ]
+
+    // --- Smartphone touch action buttons (shown in touch mode) ------------
+    this.bombBtnFrame = this.add.graphics().setDepth(12)
+    drawChamferPill(
+      this.bombBtnFrame,
+      54,
+      736,
+      72,
+      56,
+      10,
+      UI_THEME.panelFill,
+      0.84,
+      UI_THEME.accentAmber,
+      0.7,
+      1.5,
+    )
+    this.bombBtnIcon = this.add.image(54, 726, 'pickup-bomb').setScale(1.0).setDepth(13)
+    this.bombBtnText = stroke(
+      this.add
+        .text(54, 750, 'BOMB', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: '#fed7aa',
+          letterSpacing: 1.5,
+        })
+        .setOrigin(0.5)
+        .setDepth(13),
+      UI_THEME.strokeDark,
+      3,
+    )
+    this.bombBtnHit = this.add
+      .zone(54, 736, 80, 64)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(14)
+    this.bombBtnHit.on(
+      'pointerdown',
+      (
+        _p: Phaser.Input.Pointer,
+        _lx: number,
+        _ly: number,
+        event: Phaser.Types.Input.EventData,
+      ) => {
+        event.stopPropagation()
+        const game = this.scene.get('Game') as GameScene | undefined
+        game?.triggerTouchBomb?.()
+      },
+    )
+
+    this.autoBtnFrame = this.add.graphics().setDepth(12)
+    drawChamferPill(
+      this.autoBtnFrame,
+      136,
+      746,
+      70,
+      34,
+      7,
+      UI_THEME.panelFill,
+      0.82,
+      UI_THEME.accentCyan,
+      0.65,
+      1.2,
+    )
+    this.autoBtnText = stroke(
+      this.add
+        .text(136, 746, 'AUTO ON', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '10px',
+          fontStyle: 'bold',
+          color: UI_THEME.textCyan,
+          letterSpacing: 1,
+        })
+        .setOrigin(0.5)
+        .setDepth(13),
+      UI_THEME.strokeDark,
+      3,
+    )
+    this.autoBtnHit = this.add
+      .zone(136, 746, 76, 44)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(14)
+    this.autoBtnHit.on(
+      'pointerdown',
+      (
+        _p: Phaser.Input.Pointer,
+        _lx: number,
+        _ly: number,
+        event: Phaser.Types.Input.EventData,
+      ) => {
+        event.stopPropagation()
+        const game = this.scene.get('Game') as GameScene | undefined
+        game?.toggleAutoFire?.()
+      },
+    )
+
+    this.touchUi = [
+      this.bombBtnFrame,
+      this.bombBtnIcon,
+      this.bombBtnText,
+      this.bombBtnHit,
+      this.autoBtnFrame,
+      this.autoBtnText,
+      this.autoBtnHit,
+    ]
 
     // --- Powerup toast ----------------------------------------------------
     this.toastText = stroke(
       this.add
         .text(W / 2, 672, '', {
-          fontFamily: MONO,
-          fontSize: '20px',
+          fontFamily: DISPLAY_FONT,
+          fontSize: '18px',
           fontStyle: 'bold',
           color: '#a5f3fc',
+          letterSpacing: 2,
         })
         .setOrigin(0.5)
         .setDepth(5),
@@ -273,23 +514,47 @@ export class HudScene extends Phaser.Scene {
       5,
     )
 
-    // Mute state indicator (bottom-right, also stays readable above the pause dim).
+    // Mute state indicator (bottom-right, tappable, stays readable above the pause dim).
     this.muteText = stroke(
       this.add
         .text(W - 10, H - 8, muteLabel(false), {
           fontFamily: MONO,
           fontSize: '11px',
           fontStyle: 'bold',
-          color: '#64748b',
+          color: UI_THEME.textMuted,
         })
         .setOrigin(1, 1)
         .setDepth(22),
-      '#05060f',
+      UI_THEME.strokeDark,
       3,
+    )
+    const muteHit = this.add
+      .zone(W - 64, H - 16, 128, 34)
+      .setInteractive({ useHandCursor: true })
+      .setDepth(25)
+    muteHit.on(
+      'pointerdown',
+      (
+        _p: Phaser.Input.Pointer,
+        _lx: number,
+        _ly: number,
+        event: Phaser.Types.Input.EventData,
+      ) => {
+        event.stopPropagation()
+        const next = !sharedAudio.isMuted()
+        sharedAudio.setMuted(next)
+        if (!next) sharedAudio.play('select')
+      },
     )
 
     // initial visibility
-    for (const el of [...this.bossUi, ...this.warningUi, ...this.clearUi, ...this.pauseUi]) {
+    for (const el of [
+      ...this.bossUi,
+      ...this.warningUi,
+      ...this.clearUi,
+      ...this.pauseUi,
+      ...this.touchUi,
+    ]) {
       el.setVisible(false)
     }
     this.toastText.setVisible(false)
@@ -308,12 +573,12 @@ export class HudScene extends Phaser.Scene {
     this.weaponText.setText(`${p.weapon.toUpperCase()} Lv${p.weaponLevel}`)
     this.weaponText.setColor(p.weapon === 'laser' ? '#93c5fd' : '#fca5a5')
     this.mslText.setText(`MSL Lv${p.missileLevel}`)
-    this.mslText.setColor(p.missileLevel > 0 ? '#fde68a' : '#64748b')
+    this.mslText.setColor(p.missileLevel > 0 ? UI_THEME.textGold : UI_THEME.textMuted)
 
     // --- Mute indicator ---------------------------------------------------
     const muted = sharedAudio.isMuted()
     this.muteText.setText(muteLabel(muted))
-    this.muteText.setColor(muted ? '#f59e0b' : '#64748b')
+    this.muteText.setColor(muted ? '#f59e0b' : UI_THEME.textMuted)
     this.muteText.setAlpha(muted ? 1 : 0.85)
 
     // --- Pause ------------------------------------------------------------
@@ -321,7 +586,21 @@ export class HudScene extends Phaser.Scene {
     for (const el of this.pauseUi) el.setVisible(paused)
     if (paused) {
       const t = this.time.now
-      this.pauseText.setAlpha(0.75 + 0.25 * Math.sin(t * 0.006))
+      this.pauseText.setAlpha(0.78 + 0.22 * Math.sin(t * 0.006))
+    }
+
+    // --- Touch action buttons (visible only in touch mode & unpaused) -----
+    const showTouch = (game?.isTouchMode?.() ?? false) && !paused && !state.gameOver
+    for (const el of this.touchUi) el.setVisible(showTouch)
+    if (showTouch) {
+      const hasBomb = p.bombs > 0
+      this.bombBtnFrame.setAlpha(hasBomb ? 1 : 0.42)
+      this.bombBtnIcon.setAlpha(hasBomb ? 1 : 0.35)
+      this.bombBtnText.setColor(hasBomb ? '#fed7aa' : UI_THEME.textMuted)
+      const autoOn = game?.isAutoFire?.() ?? true
+      this.autoBtnText.setText(autoOn ? 'AUTO ON' : 'AUTO OFF')
+      this.autoBtnText.setColor(autoOn ? UI_THEME.textCyan : UI_THEME.textMuted)
+      this.autoBtnFrame.setAlpha(autoOn ? 1 : 0.55)
     }
 
     // --- Boss HP bar ------------------------------------------------------
@@ -354,9 +633,9 @@ export class HudScene extends Phaser.Scene {
     if (showWarn) {
       const pulse = Math.sin(warnElapsed * 9)
       const blink = Math.abs(pulse)
-      this.warningText.setAlpha(0.58 + 0.42 * blink)
-      this.warningText.setScale(1 + 0.03 * pulse)
-      this.warningBand.setAlpha(0.38 + 0.2 * blink)
+      this.warningText.setAlpha(0.62 + 0.38 * blink)
+      this.warningText.setScale(1 + 0.025 * pulse)
+      this.warningBand.setAlpha(0.45 + 0.25 * blink)
     }
 
     let showClear = false
@@ -370,8 +649,8 @@ export class HudScene extends Phaser.Scene {
     }
     for (const el of this.clearUi) el.setVisible(showClear)
     if (showClear) {
-      this.clearText.setAlpha(0.78 + 0.22 * Math.sin(clearElapsed * 8))
-      this.clearText.setScale(1 + 0.02 * Math.sin(clearElapsed * 5))
+      this.clearText.setAlpha(0.8 + 0.2 * Math.sin(clearElapsed * 8))
+      this.clearText.setScale(1 + 0.018 * Math.sin(clearElapsed * 5))
     }
 
     // --- Powerup toast ----------------------------------------------------
@@ -382,7 +661,7 @@ export class HudScene extends Phaser.Scene {
       const alpha =
         prog < 0.12 ? prog / 0.12 : prog > 0.75 ? Math.max(0, (1 - prog) / 0.25) : 1
       this.toastText.setAlpha(alpha)
-      this.toastText.setScale(0.85 + 0.2 * Math.min(1, prog * 8))
+      this.toastText.setScale(0.88 + 0.16 * Math.min(1, prog * 8))
     } else {
       this.toastText.setVisible(false)
     }

@@ -151,51 +151,54 @@ function drawPlayer(p: Painter): void {
     [25, 3],
     [26, 2],
   ]
-  // outline
-  for (const [y, hw] of spans) p.span(y, hw, '#04141f')
-  // fill with vertical shading
+  // deep obsidian-navy silhouette outline
+  for (const [y, hw] of spans) p.span(y, hw, '#030917')
+  // sculpted titanium-cobalt hull shading
   for (const [y, hw] of spans) {
     const inner = hw - 1
     if (inner <= 0) continue
-    let color = '#0e7490'
-    if (y >= 4 && y <= 10) color = '#0891b2'
-    if (y >= 11 && y <= 16) color = '#0891b2'
-    if (y >= 17 && y <= 20) color = '#0e7490'
-    if (y >= 21) color = '#155e75'
+    let color = '#0c4a6e'
+    if (y >= 4 && y <= 10) color = '#0369a1'
+    if (y >= 11 && y <= 16) color = '#0284c7'
+    if (y >= 17 && y <= 20) color = '#0c4a6e'
+    if (y >= 21) color = '#1e293b'
     p.span(y, inner, color)
   }
-  // swept wing leading-edge highlights
-  p.sym(2, 16, 5, 2, '#22d3ee')
-  p.sym(5, 14, 4, 2, '#67e8f9')
-  p.sym(9, 12, 3, 2, '#22d3ee')
-  p.sym(5, 20, 5, 2, '#155e75')
-  p.sym(9, 19, 4, 2, '#155e75')
-  // wingtip navigation lights (orange)
-  p.sym(1, 15, 2, 2, '#fb923c')
-  p.sym(4, 13, 2, 1, '#fbbf24')
-  // fuselage
-  p.rect(12, 5, 4, 19, '#0ea5e9')
+  // swept manta wing leading-edge bevels
+  p.sym(2, 16, 5, 2, '#38bdf8')
+  p.sym(5, 14, 4, 2, '#7dd3fc')
+  p.sym(9, 12, 3, 2, '#38bdf8')
+  p.sym(5, 20, 5, 2, '#0f172a')
+  p.sym(9, 19, 4, 2, '#1e293b')
+  // bioluminescent energy wing veins
+  p.sym(4, 15, 4, 1, '#a5f3fc')
+  p.symPx(3, 16, '#e0f2fe')
+  // wingtip nav beacons (warm amber)
+  p.sym(1, 15, 2, 2, '#f59e0b')
+  p.sym(4, 13, 2, 1, '#fde047')
+  // central fuselage spine
+  p.rect(12, 5, 4, 19, '#0284c7')
   p.rect(13, 3, 2, 17, '#38bdf8')
-  p.rect(13, 4, 2, 7, '#7dd3fc')
-  // cockpit glass + frame
-  p.rect(11, 6, 1, 5, '#04141f')
-  p.rect(16, 6, 1, 5, '#04141f')
-  p.rect(12, 6, 4, 5, '#e0f2fe')
-  p.rect(12, 10, 4, 1, '#7dd3fc')
+  p.rect(13, 4, 2, 7, '#bae6fd')
+  p.rect(13, 3, 2, 2, '#f8fafc')
+  // sleek cockpit canopy
+  p.rect(11, 6, 1, 5, '#030917')
+  p.rect(16, 6, 1, 5, '#030917')
+  p.rect(12, 6, 4, 5, '#bae6fd')
+  p.rect(12, 10, 4, 1, '#38bdf8')
   p.rect(13, 7, 1, 2, '#ffffff')
-  // wing panel accents
-  p.sym(7, 16, 3, 2, '#155e75')
-  p.sym(7, 18, 3, 1, '#22d3ee')
-  // twin engine pods
-  p.sym(8, 21, 4, 6, '#04141f')
+  // recessed air intakes
+  p.sym(7, 16, 3, 2, '#0f172a')
+  p.sym(7, 18, 3, 1, '#38bdf8')
+  // twin vectored thruster pods
+  p.sym(8, 21, 4, 6, '#030917')
   p.sym(9, 22, 2, 4, '#334155')
   p.sym(9, 26, 2, 1, '#fb923c')
-  p.sym(9, 27, 2, 1, '#fde047')
-  // tail fin
-  p.rect(13, 24, 2, 4, '#155e75')
-  p.rect(13, 27, 2, 1, '#04141f')
-  // tiny wing lights
-  p.symPx(6, 15, '#a5f3fc')
+  p.sym(9, 27, 2, 1, '#fef08a')
+  // dorsal stabilizer
+  p.rect(13, 24, 2, 4, '#1e293b')
+  p.rect(13, 27, 2, 1, '#030917')
+  p.symPx(6, 15, '#e0f2fe')
 }
 
 function drawEnemyFighter(p: Painter): void {
@@ -517,36 +520,39 @@ function drawBoss(p: Painter): void {
     [102, 2],
     [104, 1],
   ]
-  for (const [y, hw] of spans) p.span(y, hw, '#160409')
+  for (const [y, hw] of spans) p.span(y, hw, '#120309')
   for (const [y, hw] of spans) {
-    if (hw - 3 > 0) p.span(y, hw - 3, '#7f1d1d')
+    if (hw - 3 > 0) {
+      const shade = y < 28 ? '#4c0d19' : y < 56 ? '#7f1d1d' : '#5b1019'
+      p.span(y, hw - 3, shade)
+    }
   }
-  // wing lighting: bright leading edges + darker trailing panels
+  // wing lighting: sculpted crimson-rose leading edges + deep shadow trailing panels
   for (const [y, hw] of spans) {
     if (hw < 20) continue
-    if (y >= 26 && y <= 46) {
-      p.sym(cx - hw + 1, y, 3, 1, '#b91c1c')
-      p.sym(cx - hw + 4, y, 2, 1, '#991b1b')
+    if (y >= 24 && y <= 44) {
+      p.sym(cx - hw + 1, y, 3, 1, '#e11d48')
+      p.sym(cx - hw + 4, y, 2, 1, '#be123c')
     }
-    if (y >= 48 && y <= 64) {
-      p.sym(cx - hw + 1, y, 2, 1, '#5b1010')
+    if (y >= 46 && y <= 66) {
+      p.sym(cx - hw + 1, y, 2, 1, '#3b0712')
     }
   }
-  // wing armor panels
-  p.sym(22, 28, 14, 9, '#5b1010')
-  p.sym(14, 38, 16, 6, '#5b1010')
-  p.sym(30, 44, 12, 4, '#450a0a')
-  p.sym(24, 30, 10, 2, '#991b1b')
-  p.sym(18, 40, 8, 1, '#991b1b')
-  p.sym(10, 32, 8, 1, '#450a0a')
+  // wing armor panels & slate mechanical bays
+  p.sym(22, 28, 16, 10, '#450a14')
+  p.sym(14, 38, 18, 6, '#3b0712')
+  p.sym(30, 44, 12, 5, '#1e293b')
+  p.sym(24, 30, 12, 2, '#be123c')
+  p.sym(18, 40, 10, 1, '#fb7185')
+  p.sym(10, 32, 8, 1, '#334155')
   // wing vents
-  p.sym(60, 34, 8, 4, '#160409')
+  p.sym(60, 34, 8, 4, '#120309')
   p.sym(61, 35, 6, 2, '#f97316')
-  p.sym(47, 30, 7, 3, '#160409')
+  p.sym(47, 30, 7, 3, '#120309')
   p.sym(48, 31, 5, 1, '#fb923c')
-  // small cyan lights on wings
-  p.circle(40, 30, 2, '#22d3ee')
-  p.circle(120, 30, 2, '#22d3ee')
+  // tactical cyan sensor nodes on wings
+  p.circle(40, 30, 2, '#2dd4bf')
+  p.circle(120, 30, 2, '#2dd4bf')
   p.circle(56, 56, 1.6, '#67e8f9')
   p.circle(104, 56, 1.6, '#67e8f9')
   // rear engine pods
@@ -743,25 +749,27 @@ function drawPickup(
   glyphShadow: string,
   star = false,
 ): void {
-  // octagonal badge outline
-  p.rect(4, 1, 12, 18, '#0b1120')
-  p.rect(1, 4, 18, 12, '#0b1120')
-  p.rect(2, 2, 16, 16, '#0b1120')
-  // fill
-  p.rect(5, 2, 10, 16, fill)
-  p.rect(2, 5, 16, 10, fill)
-  p.rect(3, 3, 14, 14, fill)
-  // bevel top/left
-  p.rect(5, 2, 10, 1, light)
-  p.rect(4, 3, 12, 1, light)
-  p.rect(3, 4, 1, 12, light)
-  // dark shade bottom/right
-  p.rect(5, 17, 10, 1, shadow)
-  p.rect(4, 16, 12, 1, shadow)
-  p.rect(16, 4, 1, 12, shadow)
-  // dark corner accents
-  p.symPx(2, 4, dark)
-  p.symPx(4, 2, dark)
+  // sleek chamfered octagonal capsule outline
+  p.rect(5, 1, 10, 18, '#030917')
+  p.rect(1, 5, 18, 10, '#030917')
+  p.rect(3, 2, 14, 16, '#030917')
+  p.rect(2, 3, 16, 14, '#030917')
+  // outer metallic bevel rim
+  p.rect(5, 2, 10, 16, dark)
+  p.rect(2, 5, 16, 10, dark)
+  p.rect(3, 3, 14, 14, dark)
+  // core color body
+  p.rect(5, 3, 10, 14, fill)
+  p.rect(3, 5, 14, 10, fill)
+  p.rect(4, 4, 12, 12, fill)
+  // crisp top-left highlight & bottom-right shadow
+  p.rect(5, 3, 10, 1, light)
+  p.rect(4, 4, 12, 1, light)
+  p.rect(3, 5, 1, 10, light)
+  p.rect(5, 16, 10, 1, shadow)
+  p.rect(4, 15, 12, 1, shadow)
+  p.rect(16, 5, 1, 10, shadow)
+  p.symPx(3, 4, light)
   if (star) {
     const ox = 6
     const oy = 6
@@ -822,11 +830,12 @@ function drawParticle(p: Painter): void {
   p.rect(0, 0, 4, 4, '#ffffff')
 }
 
-function drawGlow(p: Painter, ctx: Ctx): void {
+function drawGlow(_p: Painter, ctx: Ctx): void {
   const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16)
-  g.addColorStop(0, 'rgba(255,255,255,1)')
-  g.addColorStop(0.35, 'rgba(255,255,255,0.65)')
-  g.addColorStop(0.7, 'rgba(255,255,255,0.22)')
+  g.addColorStop(0, 'rgba(255,255,255,0.95)')
+  g.addColorStop(0.25, 'rgba(255,255,255,0.58)')
+  g.addColorStop(0.55, 'rgba(255,255,255,0.18)')
+  g.addColorStop(0.85, 'rgba(255,255,255,0.03)')
   g.addColorStop(1, 'rgba(255,255,255,0)')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, 32, 32)
@@ -899,191 +908,412 @@ function drawExplosion(p: Painter): void {
 }
 
 // ---------------------------------------------------------------------------
+// Deterministic 2D noise helpers (fast integer hash, zero allocations per px)
+// ---------------------------------------------------------------------------
+
+function hash2(ix: number, iy: number, seed: number): number {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(seed, 1442695041)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+function smoothstep(t: number): number {
+  return t * t * (3 - 2 * t)
+}
+
+function valueNoise2D(x: number, y: number, seed: number): number {
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  const fx = smoothstep(x - ix)
+  const fy = smoothstep(y - iy)
+  const v00 = hash2(ix, iy, seed)
+  const v10 = hash2(ix + 1, iy, seed)
+  const v01 = hash2(ix, iy + 1, seed)
+  const v11 = hash2(ix + 1, iy + 1, seed)
+  const a = v00 + (v10 - v00) * fx
+  const b = v01 + (v11 - v01) * fx
+  return a + (b - a) * fy
+}
+
+function periodicNoise2D(
+  x: number,
+  y: number,
+  periodX: number,
+  periodY: number,
+  seed: number,
+): number {
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  const fx = smoothstep(x - ix)
+  const fy = smoothstep(y - iy)
+  const x0 = ((ix % periodX) + periodX) % periodX
+  const x1 = (x0 + 1) % periodX
+  const y0 = ((iy % periodY) + periodY) % periodY
+  const y1 = (y0 + 1) % periodY
+  const v00 = hash2(x0, y0, seed)
+  const v10 = hash2(x1, y0, seed)
+  const v01 = hash2(x0, y1, seed)
+  const v11 = hash2(x1, y1, seed)
+  const a = v00 + (v10 - v00) * fx
+  const b = v01 + (v11 - v01) * fx
+  return a + (b - a) * fy
+}
+
+function fbm2D(x: number, y: number, seed: number): number {
+  return (
+    valueNoise2D(x, y, seed) * 0.58 +
+    valueNoise2D(x * 2.07, y * 2.07, seed + 17) * 0.29 +
+    valueNoise2D(x * 4.13, y * 4.13, seed + 53) * 0.13
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Background textures (deterministic, tileable vertically)
 // ---------------------------------------------------------------------------
 
-function drawBgWater(p: Painter): void {
-  const rand = makeRng(0x51a7c0de)
-  p.rect(0, 0, 480, 256, '#071b2e')
-  // broad tone bands (wrapped-safe: uniform edges)
-  for (let i = 0; i < 26; i++) {
-    const y = 8 + Math.floor(rand() * 240)
-    const h = 1 + Math.floor(rand() * 3)
-    const c = rand() < 0.5 ? 'rgba(10,36,61,0.85)' : 'rgba(13,45,74,0.7)'
-    p.rect(0, y, 480, h, c)
+function drawBgWater(_p: Painter, ctx: Ctx): void {
+  const W = 480
+  const H = 256
+  const img = ctx.createImageData(W, H)
+  const data = img.data
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      // Deep oceanic bathymetry + stretched wind ripples (mathematically periodic in Y & X)
+      const trench = periodicNoise2D(x / 80, y / 64, 6, 4, 101)
+      const swell = periodicNoise2D(x / 30, y / 16, 16, 16, 202)
+      const ripple = periodicNoise2D(x / 12, y / 8, 40, 32, 303)
+      const shimmer = periodicNoise2D(x / 15, y / 8, 32, 32, 404)
+
+      // Ridge-like caustic wave lines (abs(noise - 0.5) sharpens crests)
+      const crest = Math.max(0, 1 - Math.abs(swell * 0.65 + ripple * 0.35 - 0.5) * 9.5)
+      const glint = Math.max(0, (shimmer - 0.72) / 0.28) * crest
+
+      // Abyssal indigo-teal base palette (#04101f -> #0a253d -> #103954) with subtle caustics
+      const depthMix = trench * 0.62 + swell * 0.38
+      let r = 4 + depthMix * 6 + crest * 8 + glint * 22
+      let g = 15 + depthMix * 19 + crest * 22 + glint * 46
+      let b = 32 + depthMix * 30 + crest * 30 + glint * 44
+
+      // Subtle quantized sheen so it keeps a crisp modern pixel-craft texture
+      r = Math.min(255, Math.round(r))
+      g = Math.min(255, Math.round(g))
+      b = Math.min(255, Math.round(b))
+
+      const idx = (y * W + x) * 4
+      data[idx] = r
+      data[idx + 1] = g
+      data[idx + 2] = b
+      data[idx + 3] = 255
+    }
   }
-  // wave dashes
-  for (let i = 0; i < 150; i++) {
-    const x = Math.floor(rand() * 460)
-    const y = 8 + Math.floor(rand() * 240)
-    const w = 6 + Math.floor(rand() * 26)
-    const c = rand() < 0.6 ? 'rgba(18,75,99,0.6)' : 'rgba(30,106,122,0.42)'
-    p.rect(x, y, w, 1, c)
-    if (w > 14 && rand() < 0.5) p.rect(x + 4, y + 1, Math.floor(w * 0.5), 1, 'rgba(9,36,61,0.7)')
-  }
-  // rare bright crests
-  for (let i = 0; i < 28; i++) {
-    const x = Math.floor(rand() * 450)
-    const y = 10 + Math.floor(rand() * 234)
-    const w = 4 + Math.floor(rand() * 10)
-    p.rect(x, y, w, 1, 'rgba(94,234,212,0.28)')
-  }
+  ctx.putImageData(img, 0, 0)
 }
 
-function drawBgMid(p: Painter): void {
+function drawBgMid(p: Painter, ctx: Ctx): void {
   const rand = makeRng(0x1234abcd)
   const W = 480
   const H = 1600
+  const img = ctx.createImageData(W, H)
+  const data = img.data
 
-  const island = (
-    cx: number,
-    cy: number,
-    rx: number,
-    ry: number,
-    seed: number,
-  ): void => {
-    const r2 = makeRng(seed)
-    // shallow water halo / reef
-    for (let y = -ry - 6; y <= ry + 6; y++) {
-      const t = y / (ry + 6)
-      if (Math.abs(t) > 1) continue
-      const half = Math.floor(rx * 1.08 * Math.sqrt(Math.max(0, 1 - t * t)))
-      if (half <= 0) continue
-      p.rect(cx - half, cy + y, half * 2, 1, 'rgba(34,211,238,0.10)')
-    }
-    // dark outline + sand + grass layers
-    const jitter: number[] = []
-    for (let y = -ry; y <= ry; y++) {
-      const t = y / ry
-      const wobble = 1 + 0.10 * Math.sin(y * 0.35 + seed) + 0.06 * Math.sin(y * 0.8 + seed * 0.5)
-      jitter.push(Math.floor(rx * Math.sqrt(Math.max(0, 1 - t * t)) * wobble))
-    }
-    for (let i = 0; i < jitter.length; i++) {
-      const y = -ry + i
-      const half = jitter[i]
-      if (half <= 0) continue
-      p.rect(cx - half - 1, cy + y, half * 2 + 2, 1, '#04121f')
-    }
-    for (let i = 0; i < jitter.length; i++) {
-      const y = -ry + i
-      const half = jitter[i]
-      if (half <= 1) continue
-      p.rect(cx - half, cy + y, half * 2, 1, '#b99b62')
-    }
-    for (let i = 0; i < jitter.length; i++) {
-      const y = -ry + i
-      const half = jitter[i] - 3
-      if (half <= 1) continue
-      p.rect(cx - half, cy + y, half * 2, 1, '#2f7a3a')
-    }
-    for (let i = 0; i < jitter.length; i++) {
-      const y = -ry + i
-      const half = jitter[i] - 6
-      if (half <= 1) continue
-      // lighter interior toward the top-left
-      p.rect(cx - half, cy + y, half * 2, 1, y < 0 ? '#3f9142' : '#256b34')
-    }
-    // trees / rocks scattered deterministically
-    const count = Math.floor((rx * ry) / 190)
-    for (let i = 0; i < count; i++) {
-      const a = r2() * Math.PI * 2
-      const rr = Math.sqrt(r2()) * 0.78
-      const px = Math.floor(cx + Math.cos(a) * rx * rr)
-      const py = Math.floor(cy + Math.sin(a) * ry * rr)
-      const kind = r2()
-      if (kind < 0.68) {
-        p.rect(px - 2, py - 1, 4, 3, '#14532d')
-        p.rect(px - 1, py - 2, 2, 5, '#14532d')
-        p.rect(px - 1, py - 2, 2, 1, '#22c55e')
-        p.rect(px - 2, py - 1, 1, 1, '#166534')
-      } else if (kind < 0.84) {
-        p.rect(px - 1, py - 1, 3, 3, '#6b7280')
-        p.rect(px - 1, py - 1, 2, 1, '#9ca3af')
-        p.rect(px + 1, py + 1, 1, 1, '#374151')
-      } else {
-        // little beach hut / bunker
-        p.rect(px - 2, py - 2, 5, 4, '#3f3f46')
-        p.rect(px - 1, py - 1, 3, 2, '#a16207')
-        p.rect(px - 2, py - 2, 5, 1, '#71717a')
+  const setPx = (x: number, y: number, r: number, g: number, b: number, a: number): void => {
+    if (x < 0 || x >= W || y < 8 || y >= H - 8) return
+    const idx = (y * W + x) * 4
+    const srcA = a / 255
+    const dstA = data[idx + 3] / 255
+    const outA = srcA + dstA * (1 - srcA)
+    if (outA <= 0) return
+    data[idx] = Math.round((r * srcA + data[idx] * dstA * (1 - srcA)) / outA)
+    data[idx + 1] = Math.round((g * srcA + data[idx + 1] * dstA * (1 - srcA)) / outA)
+    data[idx + 2] = Math.round((b * srcA + data[idx + 2] * dstA * (1 - srcA)) / outA)
+    data[idx + 3] = Math.round(outA * 255)
+  }
+
+  interface IslandSpec {
+    cx: number
+    cy: number
+    rx: number
+    ry: number
+    rot: number
+    seed: number
+    hasOutpost?: boolean
+  }
+
+  const paintIsland = (spec: IslandSpec): void => {
+    const { cx, cy, rx, ry, rot, seed } = spec
+    const cosR = Math.cos(rot)
+    const sinR = Math.sin(rot)
+    const padX = Math.ceil(Math.max(rx, ry) * 1.55)
+    const padY = Math.ceil(Math.max(rx, ry) * 1.55)
+    const x0 = Math.max(0, Math.floor(cx - padX))
+    const x1 = Math.min(W - 1, Math.ceil(cx + padX))
+    const y0 = Math.max(10, Math.floor(cy - padY))
+    const y1 = Math.min(H - 10, Math.ceil(cy + padY))
+
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx
+        const dy = y - cy
+        const lx = (dx * cosR + dy * sinR) / rx
+        const ly = (-dx * sinR + dy * cosR) / ry
+        const radial = Math.hypot(lx, ly)
+        if (radial > 1.48) continue
+
+        // Organic coastline heightfield (FBM noise warps radial distance)
+        const n1 = fbm2D(x * 0.032 + seed * 3.1, y * 0.032 + seed * 1.7, seed)
+        const n2 = fbm2D(x * 0.075 + seed * 5.3, y * 0.075 + seed * 2.9, seed + 91)
+        const height = 1.0 - radial + (n1 - 0.5) * 0.52 + (n2 - 0.5) * 0.16
+
+        // Directional elevation sample (NW sun at -3, -3)
+        const nSun = fbm2D((x - 3) * 0.045 + seed * 3.1, (y - 3) * 0.045 + seed * 1.7, seed + 13)
+        const canopyNoise = fbm2D(x * 0.12, y * 0.12, seed + 211)
+        const surfBreak = valueNoise2D(x * 0.14, y * 0.14, seed + 307)
+
+        // Subtle SE drop shadow in the water near the shore
+        const dxS = x - 4 - cx
+        const dyS = y - 5 - cy
+        const lxS = (dxS * cosR + dyS * sinR) / rx
+        const lyS = (-dxS * sinR + dyS * cosR) / ry
+        const nShadow = fbm2D((x - 4) * 0.032 + seed * 3.1, (y - 5) * 0.032 + seed * 1.7, seed)
+        const shadowHeight = 1.0 - Math.hypot(lxS, lyS) + (nShadow - 0.5) * 0.52
+
+        if (height <= 0.0) {
+          if (shadowHeight > 0.03) {
+            setPx(x, y, 2, 10, 22, 105)
+          } else if (height > -0.055 && surfBreak > 0.42) {
+            // Crisp seafoam surf ribbon along windward coves
+            const foamAlpha = Math.round(70 + 75 * (1 - Math.abs(height + 0.025) / 0.03))
+            setPx(x, y, 130, 238, 235, Math.min(150, foamAlpha))
+          } else if (height > -0.18) {
+            // Inner luminous turquoise lagoon shelf
+            const t = (height + 0.18) / 0.18
+            setPx(x, y, 18, Math.round(115 + t * 55), Math.round(145 + t * 40), Math.round(65 + t * 65))
+          } else if (height > -0.34) {
+            // Outer deep coral reef shelf
+            const t = (height + 0.34) / 0.16
+            setPx(x, y, 10, Math.round(72 + t * 40), Math.round(108 + t * 35), Math.round(t * 68))
+          }
+          continue
+        }
+
+        // Land elevations: shoreline cliff -> coral sand -> basalt ledge -> lush terraced canopy
+        const nwBias = (-lx - ly) * 0.12 + (nSun - 0.5) * 0.25
+        if (height < 0.032) {
+          // Crisp dark coastal edge
+          setPx(x, y, 8, 28, 36, 255)
+        } else if (height < 0.115) {
+          // Warm coral sand (sunlit NW vs cool shaded SE)
+          if (nwBias > 0.02) setPx(x, y, 218, 200, 165, 255)
+          else setPx(x, y, 168, 146, 114, 255)
+        } else if (height < 0.19 && n2 > 0.54) {
+          // Coastal basalt rock outcrop
+          if (nwBias > 0.0) setPx(x, y, 90, 108, 122, 255)
+          else setPx(x, y, 56, 70, 84, 255)
+        } else if (height < 0.26) {
+          // Outer coastal shrub / palm fringe
+          if (canopyNoise > 0.52) setPx(x, y, 30, 96, 76, 255)
+          else setPx(x, y, 20, 68, 56, 255)
+        } else if (height < 0.44) {
+          // Mid tropical canopy with sunlit tops
+          const crown = canopyNoise + nwBias * 0.55
+          if (crown > 0.64) setPx(x, y, 52, 134, 94, 255)
+          else if (crown > 0.45) setPx(x, y, 32, 102, 78, 255)
+          else setPx(x, y, 18, 64, 52, 255)
+        } else {
+          // High volcanic ridge / central highland
+          const ridge = canopyNoise + nwBias * 0.6
+          if (height > 0.62 && n2 > 0.58) {
+            setPx(x, y, ridge > 0.55 ? 104 : 74, ridge > 0.55 ? 122 : 88, ridge > 0.55 ? 132 : 98, 255)
+          } else if (ridge > 0.6) {
+            setPx(x, y, 66, 152, 102, 255)
+          } else if (ridge > 0.4) {
+            setPx(x, y, 38, 114, 82, 255)
+          } else {
+            setPx(x, y, 22, 74, 58, 255)
+          }
+        }
       }
     }
-    // lagoon highlight in the center-bottom
-    if (rx > 60) {
-      p.rect(cx - 6, cy + Math.floor(ry * 0.15), 12, 5, '#0e7490')
-      p.rect(cx - 3, cy + Math.floor(ry * 0.15) + 1, 6, 2, '#22d3ee')
-    }
   }
 
-  // major islands (all fully inside the 1600px tile so it loops cleanly)
-  island(120, 190, 98, 72, 11)
-  island(356, 420, 76, 54, 23)
-  island(170, 720, 112, 82, 37)
-  island(392, 1000, 66, 96, 53)
-  island(92, 1250, 86, 64, 71)
-  island(318, 1450, 92, 60, 89)
-
-  // small sandbars / reefs
-  const reefs: ReadonlyArray<readonly [number, number, number, number]> = [
-    [250, 300, 24, 10],
-    [60, 510, 18, 8],
-    [300, 620, 20, 9],
-    [420, 760, 16, 7],
-    [70, 930, 22, 9],
-    [250, 1140, 26, 11],
-    [430, 1320, 18, 8],
-    [180, 1540, 20, 8],
+  const islands: IslandSpec[] = [
+    { cx: 118, cy: 195, rx: 94, ry: 68, rot: -0.35, seed: 11, hasOutpost: true },
+    { cx: 368, cy: 420, rx: 72, ry: 52, rot: 0.45, seed: 23 },
+    { cx: 168, cy: 715, rx: 108, ry: 78, rot: 0.22, seed: 37, hasOutpost: true },
+    { cx: 394, cy: 1010, rx: 64, ry: 90, rot: -0.25, seed: 53 },
+    { cx: 96, cy: 1255, rx: 82, ry: 60, rot: 0.38, seed: 71 },
+    { cx: 326, cy: 1445, rx: 88, ry: 56, rot: -0.18, seed: 89, hasOutpost: true },
+    // Small volcanic islets / coral atolls
+    { cx: 256, cy: 305, rx: 24, ry: 16, rot: 0.5, seed: 131 },
+    { cx: 58, cy: 505, rx: 20, ry: 14, rot: -0.4, seed: 149 },
+    { cx: 308, cy: 615, rx: 22, ry: 15, rot: 0.2, seed: 163 },
+    { cx: 428, cy: 765, rx: 18, ry: 13, rot: -0.6, seed: 179 },
+    { cx: 68, cy: 935, rx: 23, ry: 16, rot: 0.35, seed: 193 },
+    { cx: 248, cy: 1135, rx: 26, ry: 17, rot: -0.25, seed: 211 },
+    { cx: 432, cy: 1320, rx: 19, ry: 13, rot: 0.4, seed: 227 },
+    { cx: 184, cy: 1530, rx: 22, ry: 14, rot: -0.3, seed: 241 },
   ]
-  for (const [rx, ry, rw, rh] of reefs) {
-    p.rect(rx - rw, ry, rw * 2, rh, 'rgba(34,211,238,0.12)')
-    p.rect(rx - rw + 3, ry + 2, rw * 2 - 6, rh - 4, '#b99b62')
-    p.rect(rx - rw + 6, ry + 3, rw * 2 - 12, rh - 6, '#2f7a3a')
+
+  for (const spec of islands) paintIsland(spec)
+
+  ctx.putImageData(img, 0, 0)
+
+  // Add subtle tactical coastal outposts (helipad + solar array) on select islands
+  for (const spec of islands) {
+    if (!spec.hasOutpost) continue
+    const ox = Math.round(spec.cx + 8)
+    const oy = Math.round(spec.cy - 4)
+    p.rect(ox - 8, oy - 8, 16, 16, '#0f172a')
+    p.rect(ox - 7, oy - 7, 14, 14, '#334155')
+    p.rect(ox - 6, oy - 6, 12, 12, '#1e293b')
+    // crisp landing H / helipad ring
+    p.rect(ox - 4, oy - 4, 8, 8, '#38bdf8')
+    p.rect(ox - 3, oy - 3, 6, 6, '#1e293b')
+    p.rect(ox - 2, oy - 2, 1, 4, '#cbd5e1')
+    p.rect(ox + 1, oy - 2, 1, 4, '#cbd5e1')
+    p.rect(ox - 1, oy, 2, 1, '#cbd5e1')
+    p.px(ox + 6, oy - 6, '#fbbf24')
   }
 
-  // faint foam/wake trail lines
-  for (let i = 0; i < 40; i++) {
+  // Delicate wind-driven surface current streaks
+  for (let i = 0; i < 42; i++) {
     const x = Math.floor(rand() * 430)
-    const y = 20 + Math.floor(rand() * 1560)
-    const len = 8 + Math.floor(rand() * 20)
-    p.rect(x, y, len, 1, 'rgba(148,233,255,0.16)')
+    const y = 24 + Math.floor(rand() * 1550)
+    const len = 10 + Math.floor(rand() * 24)
+    p.rect(x, y, len, 1, 'rgba(125,211,252,0.10)')
   }
-
-  // keep a transparent 8px buffer at the tile seam
-  void W
-  void H
 }
 
-function drawBgClouds(p: Painter): void {
+function drawBgClouds(_p: Painter, ctx: Ctx): void {
   const rand = makeRng(0xc10d5eed)
   const H = 1200
-  const cloud = (cx: number, cy: number, scale: number): void => {
-    const puffs = 5 + Math.floor(rand() * 4)
-    for (let i = 0; i < puffs; i++) {
-      const ox = Math.floor((rand() - 0.5) * 90 * scale)
-      const oy = Math.floor((rand() - 0.5) * 26 * scale)
-      const r = (10 + rand() * 16) * scale
-      const c = rand() < 0.4 ? 'rgba(224,242,254,0.10)' : 'rgba(255,255,255,0.13)'
-      p.circle(cx + ox, cy + oy, r, c)
+
+  const paintWisp = (cx: number, cy: number, rx: number, ry: number, alpha: number, tint: string): void => {
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.scale(1, ry / rx)
+    const g = ctx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx)
+    g.addColorStop(0, `rgba(${tint},${alpha.toFixed(3)})`)
+    g.addColorStop(0.5, `rgba(${tint},${(alpha * 0.45).toFixed(3)})`)
+    g.addColorStop(1, `rgba(${tint},0)`)
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(0, 0, rx, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.restore()
+  }
+
+  const cloudBank = (cx: number, cy: number, scale: number): void => {
+    // Cool indigo-slate atmospheric shadow base
+    const lobes = 4 + Math.floor(rand() * 3)
+    for (let i = 0; i < lobes; i++) {
+      const ox = (rand() - 0.5) * 110 * scale
+      const oy = 6 * scale + (rand() - 0.5) * 16 * scale
+      const rx = (34 + rand() * 32) * scale
+      const ry = (11 + rand() * 8) * scale
+      paintWisp(cx + ox, cy + oy, rx, ry, 0.075, '148,185,225')
     }
-    // brighter top edge puffs
+    // Soft luminous mist core
+    for (let i = 0; i < lobes + 2; i++) {
+      const ox = (rand() - 0.5) * 95 * scale
+      const oy = (rand() - 0.5) * 14 * scale
+      const rx = (26 + rand() * 28) * scale
+      const ry = (9 + rand() * 7) * scale
+      paintWisp(cx + ox, cy + oy, rx, ry, 0.085, '224,244,255')
+    }
+    // Sunlit wispy top edge
     for (let i = 0; i < 3; i++) {
-      const ox = Math.floor((rand() - 0.5) * 70 * scale)
-      const oy = Math.floor(-8 * scale - rand() * 8 * scale)
-      p.circle(cx + ox, cy + oy, (7 + rand() * 7) * scale, 'rgba(255,255,255,0.16)')
+      const ox = (rand() - 0.5) * 68 * scale
+      const oy = -6 * scale - rand() * 5 * scale
+      const rx = (20 + rand() * 22) * scale
+      const ry = (6 + rand() * 4) * scale
+      paintWisp(cx + ox, cy + oy, rx, ry, 0.095, '248,252,255')
     }
   }
-  const clouds: ReadonlyArray<readonly [number, number, number]> = [
-    [110, 120, 1.1],
-    [350, 280, 0.9],
-    [190, 470, 1.25],
-    [430, 620, 0.8],
-    [90, 760, 1.0],
-    [300, 920, 1.15],
-    [140, 1100, 0.85],
-    [420, 140, 0.7],
+
+  const banks: ReadonlyArray<readonly [number, number, number]> = [
+    [115, 130, 1.05],
+    [345, 290, 0.9],
+    [195, 480, 1.2],
+    [415, 635, 0.8],
+    [95, 780, 0.95],
+    [310, 935, 1.1],
+    [150, 1085, 0.85],
+    [410, 150, 0.72],
   ]
-  for (const [cx, cy, s] of clouds) {
-    if (cy > 40 && cy < H - 40) cloud(cx, cy, s)
+  for (const [cx, cy, s] of banks) {
+    if (cy > 50 && cy < H - 50) cloudBank(cx, cy, s)
   }
+}
+
+function drawTitleEmblem(_p: Painter, ctx: Ctx): void {
+  const cx = 180
+  const cy = 74
+
+  ctx.save()
+  // Outer subtle telemetry arcs
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)'
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.arc(cx, cy, 56, Math.PI * 1.12, Math.PI * 1.88)
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(cx, cy, 56, Math.PI * 0.12, Math.PI * 0.88)
+  ctx.stroke()
+
+  ctx.strokeStyle = 'rgba(45, 212, 191, 0.16)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.arc(cx, cy, 44, 0, Math.PI * 2)
+  ctx.stroke()
+
+  // Sleek geometric Manta-Wing silhouette behind title
+  const wingGrad = ctx.createLinearGradient(cx, cy - 42, cx, cy + 36)
+  wingGrad.addColorStop(0, 'rgba(56, 189, 248, 0.36)')
+  wingGrad.addColorStop(0.55, 'rgba(14, 116, 144, 0.24)')
+  wingGrad.addColorStop(1, 'rgba(15, 23, 42, 0.06)')
+
+  ctx.fillStyle = wingGrad
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.64)'
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.moveTo(cx, cy - 40) // nose crest
+  ctx.lineTo(cx + 22, cy - 16)
+  ctx.lineTo(cx + 122, cy - 2) // right wingtip
+  ctx.lineTo(cx + 68, cy + 16)
+  ctx.lineTo(cx + 26, cy + 14)
+  ctx.lineTo(cx + 12, cy + 30)
+  ctx.lineTo(cx, cy + 44) // tail sting
+  ctx.lineTo(cx - 12, cy + 30)
+  ctx.lineTo(cx - 26, cy + 14)
+  ctx.lineTo(cx - 68, cy + 16)
+  ctx.lineTo(cx - 122, cy - 2) // left wingtip
+  ctx.lineTo(cx - 22, cy - 16)
+  ctx.closePath()
+  ctx.fill()
+  ctx.stroke()
+
+  // Inner luminous wing veins
+  ctx.strokeStyle = 'rgba(165, 243, 252, 0.45)'
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(cx - 96, cy - 1)
+  ctx.lineTo(cx - 16, cy - 6)
+  ctx.lineTo(cx, cy - 24)
+  ctx.lineTo(cx + 16, cy - 6)
+  ctx.lineTo(cx + 96, cy - 1)
+  ctx.stroke()
+
+  // Horizontal precision horizon hairlines
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.30)'
+  ctx.beginPath()
+  ctx.moveTo(12, cy)
+  ctx.lineTo(44, cy)
+  ctx.moveTo(316, cy)
+  ctx.lineTo(348, cy)
+  ctx.stroke()
+  ctx.restore()
 }
 
 // ---------------------------------------------------------------------------
@@ -1121,6 +1351,7 @@ const PAINTERS: Record<string, PainterDef> = {
   'bg-water': { draw: drawBgWater },
   'bg-mid': { draw: drawBgMid },
   'bg-clouds': { draw: drawBgClouds },
+  'title-emblem': { draw: drawTitleEmblem },
 }
 
 /** Builds every procedural texture (required + extras) into the scene's texture manager. */

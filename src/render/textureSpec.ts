@@ -40,6 +40,7 @@ export const EXTRA_TEXTURES = [
   'bg-water',
   'bg-mid',
   'bg-clouds',
+  'title-emblem',
 ] as const
 
 export type ExtraTexture = (typeof EXTRA_TEXTURES)[number]
@@ -72,6 +73,7 @@ export const TEXTURE_SIZES: Record<string, readonly [number, number]> = {
   'bg-water': [480, 256],
   'bg-mid': [480, 1600],
   'bg-clouds': [480, 1200],
+  'title-emblem': [360, 140],
 }
 
 /** Derives the enemy sprite key from an Enemy['kind'] (excluding boss). */

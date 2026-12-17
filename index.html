@@ -2,26 +2,48 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>Mantaray · 蝠鲼战机</title>
     <style>
       html,
       body {
         margin: 0;
         padding: 0;
-        height: 100%;
-        background: #05060f;
+        height: 100vh;
+        height: 100dvh;
+        background: radial-gradient(circle at 50% 42%, #0b1c36 0%, #040915 58%, #02050c 100%);
         overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
       }
       #game {
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+        box-sizing: border-box;
         display: flex;
         align-items: center;
         justify-content: center;
+        touch-action: none;
       }
       canvas {
         image-rendering: pixelated;
+        touch-action: none;
+        box-shadow:
+          0 0 0 1px rgba(56, 189, 248, 0.16),
+          0 24px 80px rgba(0, 0, 0, 0.72),
+          0 0 60px rgba(14, 116, 144, 0.14);
       }
     </style>
   </head>

@@ -10,8 +10,30 @@ import type { PickupKind } from '../sim/types'
 
 const MONO = '"Courier New", "Lucida Console", monospace'
 
-/** Font stack used by every HUD / menu text object. */
+/** Tabular monospace font stack used by scores and numeric readouts. */
 export const UI_FONT = MONO
+
+/** Modern geometric sans-serif stack used by titles, headers, and UI labels. */
+export const DISPLAY_FONT =
+  '"Inter", "SF Pro Display", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
+
+/** Unified modern abyssal-arcade color palette shared across scenes. */
+export const UI_THEME = {
+  bgDeep: 0x030816,
+  panelFill: 0x050e20,
+  panelInner: 0x09172e,
+  accentCyan: 0x38bdf8,
+  accentTeal: 0x2dd4bf,
+  accentAmber: 0xfbbf24,
+  accentCrimson: 0xfb7185,
+  accentEmerald: 0x34d399,
+  textPrimary: '#f8fafc',
+  textSecondary: '#cbd5e1',
+  textMuted: '#64748b',
+  textCyan: '#7dd3fc',
+  textGold: '#fde68a',
+  strokeDark: '#030816',
+} as const
 
 /** Formats a score as a zero-padded 7-digit arcade score (never negative/NaN). */
 export function padScore(n: number, width = 7): string {

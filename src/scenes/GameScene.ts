@@ -10,6 +10,7 @@ import { loadHiScore } from '../sim/scoring'
 import type { GameState, InputState } from '../sim/types'
 import { Background } from '../render/background'
 import { Effects } from '../render/effects'
+import { TouchFlightController, detectTouchEnvironment } from '../render/touchFlight'
 import { isNewRecord, powerupLabel } from '../render/uiHelpers'
 import { sharedAudio } from '../audio/AudioSystem'
 
@@ -63,11 +64,49 @@ export class GameScene extends Phaser.Scene {
   private banner: BannerState | null = null
   private toast: ToastState | null = null
   private keys!: Record<string, Phaser.Input.Keyboard.Key>
+  private touchFlight!: TouchFlightController
 
   private readonly onMuteKey = (): void => {
     const next = !sharedAudio.isMuted()
     sharedAudio.setMuted(next)
     if (!next) sharedAudio.play('select')
+  }
+
+  private readonly onWindowBlur = (): void => {
+    this.touchFlight?.resetInteraction()
+  }
+
+  private readonly onPointerDown = (pointer: Phaser.Input.Pointer): void => {
+    if (!pointer.wasTouch) return
+    this.touchFlight.markTouchActive()
+    if (this.paused || this.settled) return
+    // Reserve HUD bar, bottom-left touch action buttons, and bottom-right mute zone
+    if (pointer.y <= 64) return
+    if (pointer.y >= 686 && pointer.x <= 185) return
+    if (pointer.y >= 754 && pointer.x >= WORLD_W - 140) return
+    this.touchFlight.startDrag(
+      pointer.id,
+      pointer.x,
+      pointer.y,
+      this.state.player.x,
+      this.state.player.y,
+    )
+  }
+
+  private readonly onPointerMove = (pointer: Phaser.Input.Pointer): void => {
+    if (!pointer.wasTouch || !pointer.isDown || this.paused || this.settled) return
+    this.touchFlight.moveDrag(
+      pointer.id,
+      pointer.x,
+      pointer.y,
+      this.state.player.x,
+      this.state.player.y,
+    )
+  }
+
+  private readonly onPointerUp = (pointer: Phaser.Input.Pointer): void => {
+    if (!pointer.wasTouch) return
+    this.touchFlight.endDrag(pointer.id)
   }
 
   private bulletMap = new Map<number, BulletHandle>()
@@ -128,6 +167,13 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard!.addCapture('UP,DOWN,LEFT,RIGHT,SPACE')
     this.input.keyboard!.on('keydown-M', this.onMuteKey)
 
+    this.touchFlight = new TouchFlightController(detectTouchEnvironment())
+    this.input.on('pointerdown', this.onPointerDown)
+    this.input.on('pointermove', this.onPointerMove)
+    this.input.on('pointerup', this.onPointerUp)
+    this.input.on('pointerupoutside', this.onPointerUp)
+    window.addEventListener('blur', this.onWindowBlur)
+
     // Title starts BGM on Enter; calling again here is an idempotent safeguard
     // (startBgm never creates a second loop).
     sharedAudio.startBgm()
@@ -174,6 +220,33 @@ export class GameScene extends Phaser.Scene {
     return this.paused
   }
 
+  isTouchMode(): boolean {
+    return this.touchFlight?.isTouchActive() ?? false
+  }
+
+  isAutoFire(): boolean {
+    return this.touchFlight?.isAutoFire() ?? false
+  }
+
+  toggleAutoFire(): boolean {
+    return this.touchFlight ? this.touchFlight.toggleAutoFire() : false
+  }
+
+  togglePause(): void {
+    if (this.settled) return
+    this.paused = !this.paused
+    this.bombQueued = false
+    this.touchFlight.resetInteraction()
+    Phaser.Input.Keyboard.JustDown(this.keys.X)
+    Phaser.Input.Keyboard.JustDown(this.keys.K)
+  }
+
+  triggerTouchBomb(): void {
+    if (this.paused || this.settled) return
+    this.touchFlight.queueBomb()
+    this.bombQueued = true
+  }
+
   /** Active banner (boss warning / stage clear) for HudScene, if any. */
   getBanner(): { kind: 'bossWarn' | 'stageClear'; elapsed: number; duration: number } | null {
     if (!this.banner) return null
@@ -203,12 +276,7 @@ export class GameScene extends Phaser.Scene {
       const pDown = Phaser.Input.Keyboard.JustDown(this.keys.P)
       const escDown = Phaser.Input.Keyboard.JustDown(this.keys.ESC)
       if (pDown || escDown) {
-        this.paused = !this.paused
-        this.bombQueued = false
-        // Discard the bomb edge on the toggle frame too so a bomb pressed
-        // together with pause/resume can never leak into the next step.
-        Phaser.Input.Keyboard.JustDown(this.keys.X)
-        Phaser.Input.Keyboard.JustDown(this.keys.K)
+        this.togglePause()
       }
     }
 
@@ -218,6 +286,7 @@ export class GameScene extends Phaser.Scene {
       // would fire a bomb on the first frame after resuming.
       Phaser.Input.Keyboard.JustDown(this.keys.X)
       Phaser.Input.Keyboard.JustDown(this.keys.K)
+      this.touchFlight.clearBomb()
       this.bombQueued = false
       this.syncVisuals(0)
       return
@@ -274,13 +343,14 @@ export class GameScene extends Phaser.Scene {
     const k = this.keys
     const bombX = Phaser.Input.Keyboard.JustDown(k.X)
     const bombK = Phaser.Input.Keyboard.JustDown(k.K)
+    const touch = this.touchFlight.readInput(this.state.player.x, this.state.player.y)
     return {
-      up: k.UP.isDown || k.W.isDown,
-      down: k.DOWN.isDown || k.S.isDown,
-      left: k.LEFT.isDown || k.A.isDown,
-      right: k.RIGHT.isDown || k.D.isDown,
-      fire: k.Z.isDown || k.J.isDown || k.SPACE.isDown,
-      bomb: bombX || bombK,
+      up: k.UP.isDown || k.W.isDown || touch.up,
+      down: k.DOWN.isDown || k.S.isDown || touch.down,
+      left: k.LEFT.isDown || k.A.isDown || touch.left,
+      right: k.RIGHT.isDown || k.D.isDown || touch.right,
+      fire: k.Z.isDown || k.J.isDown || k.SPACE.isDown || touch.fire,
+      bomb: bombX || bombK || touch.bomb,
     }
   }
 
@@ -488,6 +558,12 @@ export class GameScene extends Phaser.Scene {
   private cleanup(): void {
     this.time.removeAllEvents()
     this.input.keyboard?.off('keydown-M', this.onMuteKey)
+    this.input.off('pointerdown', this.onPointerDown)
+    this.input.off('pointermove', this.onPointerMove)
+    this.input.off('pointerup', this.onPointerUp)
+    this.input.off('pointerupoutside', this.onPointerUp)
+    window.removeEventListener('blur', this.onWindowBlur)
+    this.touchFlight?.resetInteraction()
     this.background?.destroy()
     this.effects?.destroy()
     // Shared audio is NOT destroyed here so Title/GameOver can reuse it.

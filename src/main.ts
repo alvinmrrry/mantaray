@@ -14,9 +14,12 @@ new Phaser.Game({
   width: WORLD_W,
   height: WORLD_H,
   parent: 'game',
-  backgroundColor: '#05060f',
+  backgroundColor: '#030816',
   pixelArt: true,
   roundPixels: true,
+  input: {
+    activePointers: 3,
+  },
   scale: {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
