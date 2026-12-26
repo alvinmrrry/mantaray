@@ -14,12 +14,14 @@ import {
   UI_THEME,
 } from '../render/uiHelpers'
 import { drawChamferPanel, drawChamferPill } from '../render/uiFrame'
+import { STAGES } from '../sim/stages'
 
 type Toggleable = { setVisible(value: boolean): unknown }
 
 export class HudScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text
   private hiText!: Phaser.GameObjects.Text
+  private stageText!: Phaser.GameObjects.Text
   private shipsText!: Phaser.GameObjects.Text
   private bombsText!: Phaser.GameObjects.Text
   private weaponText!: Phaser.GameObjects.Text
@@ -116,6 +118,20 @@ export class HudScene extends Phaser.Scene {
         })
         .setOrigin(1, 0)
         .setDepth(2),
+    )
+
+    this.stageText = stroke(
+      this.add
+        .text(W / 2, 33, 'STAGE 1', {
+          fontFamily: MONO,
+          fontSize: '15px',
+          fontStyle: 'bold',
+          color: '#38bdf8',
+        })
+        .setOrigin(0.5)
+        .setDepth(2),
+      UI_THEME.strokeDark,
+      3,
     )
 
     this.add.image(20, 41, 'player').setScale(0.55).setDepth(2)
@@ -568,6 +584,8 @@ export class HudScene extends Phaser.Scene {
     const p = state.player
     this.scoreText.setText(`SCORE ${padScore(state.score)}`)
     this.hiText.setText(`HI ${padScore(Math.max(state.hiScore, state.score))}`)
+    const stageName = STAGES[state.stageIndex]?.name ?? `Stage ${state.stageIndex + 1}`
+    this.stageText.setText(`STAGE ${state.stageIndex + 1} · ${stageName.replace(/^Stage \d+ - /, '')}`)
     this.shipsText.setText(`×${state.lives}`)
     this.bombsText.setText(`×${p.bombs}`)
     this.weaponText.setText(`${p.weapon.toUpperCase()} Lv${p.weaponLevel}`)

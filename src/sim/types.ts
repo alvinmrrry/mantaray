@@ -146,6 +146,7 @@ export type SimEvent =
   | { type: 'bossWarn' }
   | { type: 'bossPhase'; phase: number }
   | { type: 'stageClear' }
+  | { type: 'stageAdvance'; stage: number }
   | { type: 'sfx'; name: SfxName }
   | { type: 'shake'; intensity: number }
 
@@ -159,8 +160,12 @@ export interface GameState {
   rng: RngState
   /** simulation time in seconds since start */
   time: number
-  /** 'playing' = stage waves, 'boss' = boss fight, 'clear' = stage cleared */
+  /** 'playing' = stage waves, 'boss' = boss fight, 'clear' = all stages cleared */
   phase: 'playing' | 'boss' | 'clear'
+  /** index of the current stage in STAGES (0-based) */
+  stageIndex: number
+  /** seconds on the CURRENT stage timeline (reset to 0 on stage advance) */
+  stageTime: number
   /** set once the player has no lives left and no ship remains */
   gameOver: boolean
   player: PlayerState
@@ -219,4 +224,6 @@ export interface StageDef {
   spawns: SpawnEvent[]
   /** time when the boss warning / boss fight begins */
   bossEnterTime: number
+  /** boss max HP for this stage (default 3600 when omitted) */
+  bossMaxHp?: number
 }

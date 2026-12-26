@@ -6,6 +6,7 @@ import { angleTo, clamp } from './math'
 import { rngNext } from './rng'
 import { addScore } from './scoring'
 import { spawnEnemyBullet } from './enemies'
+import { STAGES } from './stages'
 import type { BossState, GameState } from './types'
 
 const BOSS_MAX_HP = 3600
@@ -17,11 +18,12 @@ const BOSS_STRAFE_AMPLITUDE = 80
 
 /** Creates the boss at the top of the playfield and stores it in state.boss. */
 export function spawnBoss(state: GameState): void {
+  const maxHp = STAGES[state.stageIndex].bossMaxHp ?? BOSS_MAX_HP
   state.boss = {
     x: WORLD_W / 2,
     y: BOSS_START_Y,
-    hp: BOSS_MAX_HP,
-    maxHp: BOSS_MAX_HP,
+    hp: maxHp,
+    maxHp: maxHp,
     phase: 0,
     timer: 0,
     fireTimer: 0,

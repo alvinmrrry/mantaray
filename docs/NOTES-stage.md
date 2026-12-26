@@ -41,8 +41,9 @@ Small explosion SFX for fighter/diver/turret; big for heli/tank.
 
 ## Boss (`src/sim/boss.ts`)
 
-- 1400 HP, radius 56, spawns at `(240, -90)`; ~2 s eased entry to `y = 130`, then
-  phase 1 with `bossPhase` + `boss_warn` events.
+- `BOSS_MAX_HP = 3600` (stage 1), radius 56, spawns at `(240, -90)`; ~2 s eased entry to
+  `y = 130`, then phase 1 with `bossPhase` + `boss_warn` events. `spawnBoss` reads the
+  current stage's `bossMaxHp` from `STAGES[state.stageIndex]` (default 3600 when omitted).
 - HP thresholds checked in `updateBoss` and `damageBoss` (shared `syncBossPhase`, emits
   once per transition): `>66%` phase 1, `(33%, 66%]` phase 2, `<=33%` phase 3.
 - Strafes within `x = 120..360`; muzzle at `(x, y + radius*0.6)`.
@@ -50,4 +51,29 @@ Small explosion SFX for fighter/diver/turret; big for heli/tank.
   - Phase 2: 3 `enemy-needle` spread + 2 slow `enemy-big` orbs every 0.9 s.
   - Phase 3: rotating 14-bullet `enemy-orb` ring + 5-way aimed needle fan every 0.8 s.
 - Death: `alive = false`, 5 explosions (scale 1.6–2.5) across the body, `explosion_big`,
-  `shake(0.02)`, `+SCORE_BOSS`; engine owns the `phase = 'clear'` flip.
+  `shake(0.02)`, `+SCORE_BOSS`; engine owns the stage-advance / `phase = 'clear'` flip.
+
+## Stages 2–6 (`src/sim/stages.ts`)
+
+- `STAGES` registry of 6 `StageDef`s; index matches `state.stageIndex`. Stage 1 reuses
+  `STAGE1` (bossMaxHp 3600). Stages 2–6 escalate wave density and hp overrides:
+  - Stage 2 "Open Sea": fighter/diver waves hp 6–10, bomb carrier, ground ops;
+    `bossEnterTime = 72`, `bossMaxHp = 4200`.
+  - Stage 3 "Estuary Storm": mixed waves hp 7–11, laser/missile carriers, heavier turrets;
+    `bossEnterTime = 75`, `bossMaxHp = 4800`.
+  - Stage 4 "Reef Maze": tight formations hp 8–12, blue/missile carriers;
+    `bossEnterTime = 78`, `bossMaxHp = 5400`.
+  - Stage 5 "Deep Trench": dense diver/fighter pressure hp 7–11, bomb carriers;
+    `bossEnterTime = 80`, `bossMaxHp = 6000`.
+  - Stage 6 "Mantaray Nest" (final): hardest waves hp 8–12, medal tanks;
+    `bossEnterTime = 82`, `bossMaxHp = 7200`.
+- Every stage keeps scripted powerup carriers (helis hp 11–14 → red/blue/missile/bomb,
+  tanks hp 111–113 → missile/bomb/medal) so weapon progression continues across stages.
+- Spawns are pre-expanded one event per enemy, sorted by time (same convention as stage1.ts).
+- `updateSpawning` schedules against `state.stageTime` (reset to 0 on stage advance);
+  `state.time` stays cumulative for stats/debug.
+- Engine on boss death: emits `stageClear`; mid-run advances (`stageIndex++`, `stageTime = 0`,
+  `spawnIndex = 0`, `boss = null`, `phase = 'playing'`, bombs +1 capped at 5, emits
+  `stageAdvance`); the final stage sets `phase = 'clear'` and saves the hi-score.
+- Renderer: GameScene toasts the next stage name on `stageAdvance`; HudScene shows a
+  `STAGE n · <name>` indicator; GameOverScene shows MISSION COMPLETE on victory.

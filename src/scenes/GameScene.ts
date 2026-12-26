@@ -7,6 +7,7 @@ import Phaser from 'phaser'
 import { STEP, WORLD_H, WORLD_W } from '../sim/constants'
 import { createGame, stepGame } from '../sim/engine'
 import { loadHiScore } from '../sim/scoring'
+import { STAGES } from '../sim/stages'
 import type { GameState, InputState } from '../sim/types'
 import { Background } from '../render/background'
 import { Effects } from '../render/effects'
@@ -190,6 +191,7 @@ export class GameScene extends Phaser.Scene {
   /** Lightweight counters for the DEV browser smoke-check (and QA profiling). */
   getDebugStats(): {
     elapsed: number
+    stageIndex: number
     paused: boolean
     settled: boolean
     bullets: number
@@ -203,6 +205,7 @@ export class GameScene extends Phaser.Scene {
   } {
     return {
       elapsed: this.state?.time ?? 0,
+      stageIndex: this.state?.stageIndex ?? 0,
       paused: this.paused,
       settled: this.settled,
       bullets: this.bulletMap.size,
@@ -375,6 +378,10 @@ export class GameScene extends Phaser.Scene {
       } else if (ev.type === 'stageClear') {
         this.banner = { kind: 'stageClear', start: this.uiTime, duration: 3.0 }
         if (!playedStageClear) sharedAudio.play('stage_clear')
+      } else if (ev.type === 'stageAdvance') {
+        // Announce the next stage right after the STAGE CLEAR banner.
+        const name = STAGES[ev.stage]?.name ?? `Stage ${ev.stage + 1}`
+        this.toast = { text: name, start: this.uiTime, duration: 2.6 }
       } else if (ev.type === 'powerup') {
         this.toast = { text: powerupLabel(ev.kind), start: this.uiTime, duration: 1.4 }
       }

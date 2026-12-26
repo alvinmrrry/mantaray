@@ -12,13 +12,16 @@ Deployed to GitHub Pages: <https://alvinmrrry.github.io/mantaray/>
 ## Features
 
 - **Arcade shoot 'em up gameplay**: 8-way movement, pixel-perfect small hitbox, reserve ships,
-  respawn invulnerability and an escalating Stage 1 timeline ending in a 3-phase boss.
+  respawn invulnerability and six escalating stages (Stage 1 timeline through the Mantaray Nest)
+  each ending in a 3-phase boss with scaling HP.
 - **Weapons & pickups**: red Vulcan spread gun, blue piercing Laser (both Lv1–3), homing missiles
   (Lv0–3), screen-clearing bombs (max 5), medal score pickups, and a pickup magnet.
 - **Boss fight**: boss warning banner, HP bar with phase readout, phase flashes, big explosion
-  sequence and STAGE CLEAR celebration.
-- **Complete HUD**: score, hi-score, reserve ships, bombs, weapon/missile levels, boss HP bar,
-  powerup toasts, stage-clear/boss-warning banners, PAUSED overlay and a mute indicator.
+  sequence, STAGE CLEAR celebration and automatic progression to the next stage; the final
+  stage boss ends the run with MISSION COMPLETE.
+- **Complete HUD**: score, hi-score, current stage indicator, reserve ships, bombs,
+  weapon/missile levels, boss HP bar, powerup toasts, stage-clear/boss-warning banners,
+  PAUSED overlay and a mute indicator.
 - **Presentation polish**: additive bullet/missile glow, trails, pooled particle explosions,
   shockwaves, screen shake, bomb flash, drifting title-screen ships and responsive FIT scaling
   (logical 480×800 playfield, desktop keyboard and smartphone touch controls).

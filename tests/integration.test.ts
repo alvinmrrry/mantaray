@@ -12,6 +12,7 @@ import { createGame, stepGame, updateBullets } from '../src/sim/engine'
 import { damageEnemy, spawnEnemy, spawnEnemyBullet } from '../src/sim/enemies'
 import { loadHiScore } from '../src/sim/scoring'
 import { STAGE1 } from '../src/sim/stage1'
+import { TOTAL_STAGES } from '../src/sim/stages'
 import type { Bullet, GameState, InputState, SpawnEvent } from '../src/sim/types'
 import { emptyInput } from '../src/sim/types'
 import { updatePlayerWeapons, useBomb } from '../src/sim/weapons'
@@ -231,6 +232,7 @@ describe('full-engine integration (real sim modules, no mocks)', () => {
 
     const state = createGame(1, 0)
     state.spawnIndex = STAGE1.spawns.length
+    state.stageIndex = TOTAL_STAGES - 1
     state.phase = 'boss'
     spawnBoss(state)
     const boss = state.boss!
@@ -389,6 +391,7 @@ describe('review regressions (integration)', () => {
   it('boss death wins the step even if enemy bullets/body overlap the player', () => {
     const state = createGame(1)
     state.spawnIndex = STAGE1.spawns.length
+    state.stageIndex = TOTAL_STAGES - 1
     state.phase = 'boss'
     state.player.x = 240
     state.player.y = 500

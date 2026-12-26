@@ -5,6 +5,7 @@
 import {
   CULL_MARGIN,
   PLAYER_INVULN_ON_BOMB,
+  PLAYER_MAX_BOMBS,
   PLAYER_START_BOMBS,
   PLAYER_START_LIVES,
   PLAYER_START_X,
@@ -21,6 +22,7 @@ import { updateSpawning, updateEnemies } from './enemies'
 import { updateBoss } from './boss'
 import { updatePickups } from './pickups'
 import { resolveCollisions } from './collision'
+import { TOTAL_STAGES } from './stages'
 
 /** Creates a fresh game state ready for stepGame(). */
 export function createGame(seed?: number, hiScore = 0): GameState {
@@ -30,6 +32,8 @@ export function createGame(seed?: number, hiScore = 0): GameState {
     rng: createRng(s),
     time: 0,
     phase: 'playing',
+    stageIndex: 0,
+    stageTime: 0,
     gameOver: false,
     player: {
       x: PLAYER_START_X,
@@ -64,7 +68,7 @@ export function createGame(seed?: number, hiScore = 0): GameState {
  *
  * Order (do not reorder without updating docs/ARCHITECTURE.md):
  *  1. guard: if state.gameOver || state.phase === 'clear' -> return
- *  2. state.time += dt
+ *  2. state.time += dt; state.stageTime += dt
  *  3. updatePlayer(state, input, dt)
  *  4. updatePlayerWeapons(state, input, dt)
  *  5. updateSpawning(state, dt)
@@ -74,7 +78,10 @@ export function createGame(seed?: number, hiScore = 0): GameState {
  *  9. updatePickups(state, dt)
  * 10. resolveCollisions(state)
  * 11. post: if state.boss && !state.boss.alive && state.phase === 'boss':
- *       state.phase = 'clear'; emit { type: 'stageClear' }; saveHiScore(state.hiScore)
+ *       emit { type: 'stageClear' }; if the current stage is not the final one,
+ *       advance to the next stage (stageIndex++, stageTime = 0, spawnIndex = 0,
+ *       boss = null, phase = 'playing', bombs +1 capped at PLAYER_MAX_BOMBS,
+ *       emit { type: 'stageAdvance' }); otherwise phase = 'clear' + saveHiScore
  *     if state.gameOver: saveHiScore(state.hiScore)
  * 12. drop dead bullets (alive === false) from state.bullets
  *
@@ -85,6 +92,7 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
   dt = Math.min(dt, 0.25)
   if (state.gameOver || state.phase === 'clear') return
   state.time += dt
+  state.stageTime += dt
   updatePlayer(state, input, dt)
   updatePlayerWeapons(state, input, dt)
   updateSpawning(state, dt)
@@ -95,10 +103,22 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
   resolveCollisions(state)
   let hiScoreSaved = false
   if (state.boss && !state.boss.alive && state.phase === 'boss') {
-    state.phase = 'clear'
     state.events.push({ type: 'stageClear' })
-    saveHiScore(state.hiScore)
-    hiScoreSaved = true
+    if (state.stageIndex < TOTAL_STAGES - 1) {
+      // Mid-run stage advance: the next stage timeline starts immediately.
+      state.stageIndex += 1
+      state.stageTime = 0
+      state.spawnIndex = 0
+      state.boss = null
+      state.phase = 'playing'
+      state.player.bombs = Math.min(PLAYER_MAX_BOMBS, state.player.bombs + 1)
+      state.events.push({ type: 'stageAdvance', stage: state.stageIndex })
+    } else {
+      // Final stage boss defeated: the whole run is cleared.
+      state.phase = 'clear'
+      saveHiScore(state.hiScore)
+      hiScoreSaved = true
+    }
   }
   if (state.gameOver && !hiScoreSaved) saveHiScore(state.hiScore)
   state.bullets = state.bullets.filter((b) => b.alive)

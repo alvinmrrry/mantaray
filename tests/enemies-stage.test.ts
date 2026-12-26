@@ -70,13 +70,13 @@ describe('spawning', () => {
   it('fires each spawn event once as time advances and increments spawnIndex', () => {
     const state = createGame(42)
     const first = STAGE1.spawns[0]
-    state.time = first.time - 0.01
+    state.stageTime = first.time - 0.01
     updateSpawning(state, STEP)
     expect(state.spawnIndex).toBe(0)
     expect(state.enemies.length).toBe(0)
 
     const targetTime = STAGE1.spawns[8].time
-    state.time = targetTime
+    state.stageTime = targetTime
     updateSpawning(state, STEP)
     const expected = STAGE1.spawns.filter((ev) => ev.time <= targetTime).length
     expect(state.spawnIndex).toBe(expected)
@@ -84,7 +84,7 @@ describe('spawning', () => {
 
     const enemyCount = state.enemies.length
     updateSpawning(state, STEP)
-    state.time += STEP
+    state.stageTime += STEP
     updateSpawning(state, STEP)
     expect(state.spawnIndex).toBe(expected)
     expect(state.enemies.length).toBe(enemyCount)
@@ -93,12 +93,12 @@ describe('spawning', () => {
   it('triggers boss warning, phase change and spawn exactly once at bossEnterTime', () => {
     const state = createGame(7)
     state.spawnIndex = STAGE1.spawns.length
-    state.time = STAGE1.bossEnterTime - 0.01
+    state.stageTime = STAGE1.bossEnterTime - 0.01
     updateSpawning(state, STEP)
     expect(state.phase).toBe('playing')
     expect(state.boss).toBeNull()
 
-    state.time = STAGE1.bossEnterTime
+    state.stageTime = STAGE1.bossEnterTime
     state.events.length = 0
     updateSpawning(state, STEP)
     expect(state.phase).toBe('boss')
@@ -107,7 +107,7 @@ describe('spawning', () => {
     expect(state.events.filter((ev) => ev.type === 'bossWarn').length).toBe(1)
 
     updateSpawning(state, STEP)
-    state.time += 2
+    state.stageTime += 2
     updateSpawning(state, STEP)
     expect(state.events.filter((ev) => ev.type === 'bossWarn').length).toBe(1)
     expect(state.phase).toBe('boss')

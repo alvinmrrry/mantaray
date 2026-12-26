@@ -43,6 +43,9 @@ docs/                    this contract, worker notes
 - Time is seconds; `stepGame` is called at a fixed `STEP = 1/60`.
 - `state.phase`: `'playing'` (stage waves) → `'boss'` → `'clear'`. `state.gameOver` is a separate
   flag set when the player runs out of ships.
+- `state.stageIndex` indexes the current stage in `STAGES` (0-based); `state.stageTime` is the
+  seconds on the CURRENT stage timeline (reset to 0 when a stage is cleared and the next one
+  starts). `state.time` stays cumulative (seconds since run start) for stats/debug.
 - `state.lives` = reserve ships (not counting the ship currently on screen).
 - Player hitbox radius = `PLAYER_HIT_RADIUS` (6 px), even though the sprite is bigger.
   Enemy/bullet collision radii come from `Bullet.radius`, `Enemy.radius`, `BossState.radius`.
@@ -50,10 +53,13 @@ docs/                    this contract, worker notes
 ### Step order (`engine.ts`, owned by W1)
 
 ```
-guard (gameOver || clear) -> time += dt
+guard (gameOver || clear) -> time += dt; stageTime += dt
 -> updatePlayer -> updatePlayerWeapons -> updateSpawning -> updateEnemies
 -> updateBoss -> updateBullets -> updatePickups -> resolveCollisions
--> post: boss death sets phase='clear' + stageClear event + saveHiScore; gameOver saves hiScore
+-> post: boss death emits stageClear; if stageIndex < TOTAL_STAGES - 1 advance to the next
+   stage (stageIndex++, stageTime = 0, spawnIndex = 0, boss = null, phase = 'playing',
+   bombs +1 capped at PLAYER_MAX_BOMBS, emit stageAdvance); otherwise phase = 'clear'
+   + saveHiScore; gameOver saves hiScore
 -> filter out dead bullets, dead enemies, dead pickups (alive === false)
 ```
 
@@ -99,7 +105,7 @@ updatePlayerWeapons(state, input, dt): void
 useBomb(state): void
 ```
 
-**W3 — `src/sim/enemies.ts`, `src/sim/boss.ts`, `src/sim/stage1.ts`**
+**W3 — `src/sim/enemies.ts`, `src/sim/boss.ts`, `src/sim/stage1.ts`, `src/sim/stages.ts`**
 
 ```ts
 updateSpawning(state, dt): void
@@ -113,6 +119,8 @@ updateBoss(state, dt): void
 damageBoss(state, boss, damage, hitX, hitY): void
 
 STAGE1: StageDef
+STAGES: StageDef[]  // 6 stages, index matches GameState.stageIndex
+TOTAL_STAGES: number
 ```
 
 **W4 — `src/scenes/*`, `src/render/*`, `src/audio/*`** (presentation, no sim edits)
@@ -166,13 +174,23 @@ player at least 2–3 powerups.
   `state.phase = 'boss'`, spawns the boss (a short warning delay before spawn is fine).
 - `STAGE1.spawns` MUST be **pre-expanded: one `SpawnEvent` per enemy**, sorted by `time`
   (expand formations with a helper in `stage1.ts`). `updateSpawning` then just fires the next
-  event while `spawns[state.spawnIndex].time <= state.time` and increments `spawnIndex`.
+  event while `spawns[state.spawnIndex].time <= state.stageTime` and increments `spawnIndex`.
   (`count`/`interval` fields remain optional in the type; `spawnEnemy` creates one enemy.)
 - Boss: `BossState` with entry (`phase 0`), then 3 attack phases (e.g. spread fans, aimed
   needles, radial rings) with `{ type: 'bossPhase', phase }` events. Boss death → big
-  explosions + `SCORE_BOSS`; engine flips phase to `'clear'`.
+  explosions + `SCORE_BOSS`; engine advances to the next stage (or `'clear'` on the final
+  stage).
 - Suggested HP: fighters ~4, divers ~6, helis ~40, turrets ~25, tanks ~60, boss ~1200–1800
   (player DPS should make the boss fight last ~30–45 s).
+
+### Stages 2–6 (`stages.ts`)
+- `STAGES` is a registry of 6 `StageDef`s (index matches `state.stageIndex`). Stage 1 reuses
+  `STAGE1`; stages 2–6 add denser waves, higher hp overrides and scripted powerup carriers.
+- Each stage has its own `bossEnterTime` (72/75/78/80/82 s) and `bossMaxHp`
+  (3600/4200/4800/5400/6000/7200); `spawnBoss` reads the current stage's `bossMaxHp`.
+- Defeating a non-final boss emits `stageClear` + `stageAdvance` and resets the stage timeline
+  (`stageTime = 0`, `spawnIndex = 0`, `boss = null`, bombs +1 capped at 5); the final boss
+  sets `phase = 'clear'` and saves the hi-score.
 
 ### Presentation (W4)
 - **Required texture keys** (see `REQUIRED_TEXTURES` in `src/render/textures.ts`):

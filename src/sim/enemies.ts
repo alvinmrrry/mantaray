@@ -6,7 +6,7 @@ import { angleTo, clamp } from './math'
 import { spawnPickup } from './pickups'
 import { rngNext } from './rng'
 import { addScore } from './scoring'
-import { STAGE1 } from './stage1'
+import { STAGES } from './stages'
 import { spawnBoss } from './boss'
 import type {
   Bullet,
@@ -66,20 +66,23 @@ const TANK_DROP_BY_HP: Record<number, PickupKind> = {
 
 /**
  * Stage timeline + boss trigger:
- *  - fire all STAGE1.spawns events whose time <= state.time and not yet fired (state.spawnIndex)
- *  - when state.time >= STAGE1.bossEnterTime and state.phase === 'playing':
- *    emit { type: 'bossWarn' } once, set state.phase = 'boss', call spawnBoss(state)
+ *  - fire all STAGES[stageIndex].spawns events whose time <= state.stageTime
+ *    and not yet fired (state.spawnIndex)
+ *  - when state.stageTime >= current stage's bossEnterTime and state.phase ===
+ *    'playing': emit { type: 'bossWarn' } once, set state.phase = 'boss',
+ *    call spawnBoss(state) (boss HP comes from the current stage definition)
  */
 export function updateSpawning(state: GameState, dt: number): void {
   void dt
+  const stage = STAGES[state.stageIndex]
   while (
-    state.spawnIndex < STAGE1.spawns.length &&
-    STAGE1.spawns[state.spawnIndex].time <= state.time
+    state.spawnIndex < stage.spawns.length &&
+    stage.spawns[state.spawnIndex].time <= state.stageTime
   ) {
-    spawnEnemy(state, STAGE1.spawns[state.spawnIndex])
+    spawnEnemy(state, stage.spawns[state.spawnIndex])
     state.spawnIndex++
   }
-  if (state.phase === 'playing' && state.time >= STAGE1.bossEnterTime) {
+  if (state.phase === 'playing' && state.stageTime >= stage.bossEnterTime) {
     state.events.push({ type: 'bossWarn' })
     state.phase = 'boss'
     spawnBoss(state)

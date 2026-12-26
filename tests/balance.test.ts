@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STEP } from '../src/sim/constants'
 import { resolveCollisions } from '../src/sim/collision'
 import { createGame, stepGame, updateBullets } from '../src/sim/engine'
+import { TOTAL_STAGES } from '../src/sim/stages'
 import { updatePlayerWeapons } from '../src/sim/weapons'
 import type { GameState, InputState, PickupKind, WeaponType } from '../src/sim/types'
 import { emptyInput } from '../src/sim/types'
@@ -10,9 +11,9 @@ interface RunStats {
   seed: number
   outcome: 'clear' | 'gameOver' | 'timeout'
   totalTime: number
-  bossSpawnTime: number | null
-  bossDeathTime: number | null
-  bossFightDuration: number | null
+  bossSpawnTimes: number[]
+  bossDeathTimes: number[]
+  stagesCleared: number
   reachedPhase3: boolean
   finalScore: number
   lives: number
@@ -186,7 +187,7 @@ function assertFinite(value: unknown, path = 'state'): void {
   }
 }
 
-function runAutopilot(seed: number, maxSeconds = 200, allowBomb = true): RunStats {
+function runAutopilot(seed: number, maxSeconds = 1200, allowBomb = true): RunStats {
   const state = createGame(seed)
   const pickups: Record<PickupKind, number> = {
     red: 0,
@@ -195,8 +196,9 @@ function runAutopilot(seed: number, maxSeconds = 200, allowBomb = true): RunStat
     bomb: 0,
     medal: 0,
   }
-  let bossSpawnTime: number | null = null
-  let bossDeathTime: number | null = null
+  const bossSpawnTimes: number[] = []
+  const bossDeathTimes: number[] = []
+  let stagesCleared = 0
   let reachedPhase3 = false
   let maxBullets = 0
   let maxStageBullets = 0
@@ -222,16 +224,18 @@ function runAutopilot(seed: number, maxSeconds = 200, allowBomb = true): RunStat
       if (ev.type === 'powerup') pickups[ev.kind]++
       else if (ev.type === 'bossPhase' && ev.phase === 3) reachedPhase3 = true
       else if (ev.type === 'playerHit') hitsTaken++
+      else if (ev.type === 'stageAdvance') stagesCleared++
+      else if (ev.type === 'stageClear') bossDeathTimes.push(state.time)
     }
     state.events.length = 0
 
     const phaseNow: string = state.phase
-    if (bossSpawnTime === null && phaseNow === 'boss' && state.boss) {
-      bossSpawnTime = state.time
+    // New boss fight begins when phase flips from playing to boss.
+    if (phaseBefore === 'playing' && phaseNow === 'boss' && state.boss) {
+      bossSpawnTimes.push(state.time)
     }
-    if (bossSpawnTime !== null && bossDeathTime === null && phaseNow === 'clear') {
-      bossDeathTime = state.time
-    }
+    // Final stage boss death clears the whole run.
+    if (phaseNow === 'clear') stagesCleared++
     if (phaseNow === 'boss') {
       if (state.bullets.length > maxBossBullets) maxBossBullets = state.bullets.length
     } else if (state.bullets.length > maxStageBullets) {
@@ -245,15 +249,13 @@ function runAutopilot(seed: number, maxSeconds = 200, allowBomb = true): RunStat
   const finalPhase: string = state.phase
   const outcome: RunStats['outcome'] =
     finalPhase === 'clear' ? 'clear' : state.gameOver ? 'gameOver' : 'timeout'
-  const bossFightDuration =
-    bossSpawnTime !== null && bossDeathTime !== null ? bossDeathTime - bossSpawnTime : null
   return {
     seed,
     outcome,
     totalTime: state.time,
-    bossSpawnTime,
-    bossDeathTime,
-    bossFightDuration,
+    bossSpawnTimes,
+    bossDeathTimes,
+    stagesCleared,
     reachedPhase3,
     finalScore: state.score,
     lives: state.lives,
@@ -317,14 +319,13 @@ describe('balance targets (autopilot)', () => {
     for (const seed of SEEDS) {
       const stats = runAutopilot(seed)
       expect(stats.outcome, `seed ${seed} clear`).toBe('clear')
-      expect(stats.bossSpawnTime, `seed ${seed} boss spawn`).not.toBeNull()
-      expect(stats.bossSpawnTime!).toBeGreaterThanOrEqual(60)
-      expect(stats.bossSpawnTime!).toBeLessThanOrEqual(75)
-      expect(stats.totalTime, `seed ${seed} total time`).toBeGreaterThanOrEqual(80)
-      expect(stats.totalTime, `seed ${seed} total time`).toBeLessThanOrEqual(140)
-      expect(stats.bossFightDuration, `seed ${seed} boss duration`).not.toBeNull()
-      expect(stats.bossFightDuration!).toBeGreaterThanOrEqual(20)
-      expect(stats.bossFightDuration!).toBeLessThanOrEqual(60)
+      expect(stats.bossSpawnTimes.length, `seed ${seed} boss spawns`).toBe(TOTAL_STAGES)
+      expect(stats.bossSpawnTimes[0], `seed ${seed} stage 1 boss spawn`).toBeGreaterThanOrEqual(60)
+      expect(stats.bossSpawnTimes[0], `seed ${seed} stage 1 boss spawn`).toBeLessThanOrEqual(75)
+      expect(stats.bossDeathTimes.length, `seed ${seed} boss deaths`).toBe(TOTAL_STAGES)
+      expect(stats.stagesCleared, `seed ${seed} stages cleared`).toBe(TOTAL_STAGES)
+      expect(stats.totalTime, `seed ${seed} total time`).toBeGreaterThanOrEqual(500)
+      expect(stats.totalTime, `seed ${seed} total time`).toBeLessThanOrEqual(1100)
       expect(stats.reachedPhase3, `seed ${seed} phase 3`).toBe(true)
 
       // Progression: red/blue carriers both collected, main weapon reached Lv2-3,
@@ -343,7 +344,7 @@ describe('balance targets (autopilot)', () => {
       expect(stats.maxBullets).toBeLessThanOrEqual(350)
       expect(stats.maxBullets).toBeGreaterThanOrEqual(60)
     }
-  })
+  }, 30_000)
 
   it('is not untouched across the seed set and tolerates a no-bomb boss kill', () => {
     const runs = SEEDS.map((seed) => runAutopilot(seed))
@@ -351,11 +352,11 @@ describe('balance targets (autopilot)', () => {
     expect(runs.some((r) => r.lives < 2), 'at least one seed loses a reserve ship').toBe(true)
 
     // Boss must be beatable without using any bombs by a competent bot.
-    const noBomb = runAutopilot(3, 200, false)
+    const noBomb = runAutopilot(3, 1200, false)
     expect(noBomb.outcome).toBe('clear')
     expect(noBomb.bombsUsed).toBe(0)
     expect(noBomb.reachedPhase3).toBe(true)
-  })
+  }, 30_000)
 
   it('Vulcan L3 out-damages L1 and L2 against the boss (homing outer streams)', () => {
     const v1 = measureWeaponDamageOnBoss('vulcan', 1)

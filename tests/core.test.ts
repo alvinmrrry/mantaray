@@ -7,6 +7,7 @@ import {
   PICKUP_RADIUS,
   PLAYER_HIT_RADIUS,
   PLAYER_MAX_BOMBS,
+  PLAYER_START_BOMBS,
   SCORE_MEDAL,
   STEP,
   WORLD_H,
@@ -18,6 +19,7 @@ import { addScore, loadHiScore, saveHiScore } from '../src/sim/scoring'
 import { collectPickup, spawnPickup, updatePickups } from '../src/sim/pickups'
 import { circleHit, resolveCollisions } from '../src/sim/collision'
 import { createGame, stepGame, updateBullets } from '../src/sim/engine'
+import { TOTAL_STAGES } from '../src/sim/stages'
 import type { BossState, Bullet, Enemy, GameState } from '../src/sim/types'
 import { emptyInput } from '../src/sim/types'
 
@@ -727,21 +729,42 @@ describe('engine', () => {
     expect(clear.time).toBe(20)
   })
 
-  it('boss death transitions to clear, emits stageClear once and saves hiScore', () => {
+  it('boss death advances mid-run stages and clears only on the final stage', () => {
     const { map, storage } = makeStorage()
     vi.stubGlobal('localStorage', storage)
-    const state = createGame(7, 0)
-    state.phase = 'boss'
-    state.score = 500
-    addScore(state, 500)
-    addBoss(state, { alive: false })
-    stepGame(state, emptyInput(), STEP)
-    expect(state.phase).toBe('clear')
-    expect(state.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
+
+    // Mid-run: defeating a non-final boss advances to the next stage.
+    const mid = createGame(7, 0)
+    mid.phase = 'boss'
+    mid.score = 500
+    addScore(mid, 500)
+    addBoss(mid, { alive: false })
+    stepGame(mid, emptyInput(), STEP)
+    expect(mid.phase).toBe('playing')
+    expect(mid.stageIndex).toBe(1)
+    expect(mid.stageTime).toBe(0)
+    expect(mid.spawnIndex).toBe(0)
+    expect(mid.boss).toBeNull()
+    expect(mid.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
+    expect(mid.events.filter((e) => e.type === 'stageAdvance')).toHaveLength(1)
+    expect(mid.player.bombs).toBe(PLAYER_START_BOMBS + 1)
+    expect(map.get('mantaray.hiscore.v1')).toBe(undefined)
+
+    // Final stage: boss death clears the run and saves hiScore once.
+    const final = createGame(7, 0)
+    final.phase = 'boss'
+    final.stageIndex = TOTAL_STAGES - 1
+    final.score = 500
+    addScore(final, 500)
+    addBoss(final, { alive: false })
+    stepGame(final, emptyInput(), STEP)
+    expect(final.phase).toBe('clear')
+    expect(final.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
+    expect(final.events.filter((e) => e.type === 'stageAdvance')).toHaveLength(0)
     expect(map.get('mantaray.hiscore.v1')).toBe('1000')
 
-    stepGame(state, emptyInput(), STEP)
-    expect(state.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
+    stepGame(final, emptyInput(), STEP)
+    expect(final.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
   })
 
   it('saves hiScore on gameOver without throwing and only once', () => {
@@ -771,6 +794,7 @@ describe('engine', () => {
     vi.stubGlobal('localStorage', throwing)
     const bossState = createGame(10, 50)
     bossState.phase = 'boss'
+    bossState.stageIndex = TOTAL_STAGES - 1
     addBoss(bossState, { alive: false })
     expect(() => stepGame(bossState, emptyInput(), STEP)).not.toThrow()
     expect(bossState.phase).toBe('clear')
