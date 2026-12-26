@@ -19,7 +19,7 @@ import { addScore, loadHiScore, saveHiScore } from '../src/sim/scoring'
 import { collectPickup, spawnPickup, updatePickups } from '../src/sim/pickups'
 import { circleHit, resolveCollisions } from '../src/sim/collision'
 import { createGame, stepGame, updateBullets } from '../src/sim/engine'
-import { TOTAL_STAGES } from '../src/sim/stages'
+import { STAGES, TOTAL_STAGES } from '../src/sim/stages'
 import type { BossState, Bullet, Enemy, GameState } from '../src/sim/types'
 import { emptyInput } from '../src/sim/types'
 
@@ -798,5 +798,14 @@ describe('engine', () => {
     addBoss(bossState, { alive: false })
     expect(() => stepGame(bossState, emptyInput(), STEP)).not.toThrow()
     expect(bossState.phase).toBe('clear')
+  })
+})
+
+describe('stage theme registry', () => {
+  it('every stage defines a theme and themes are distinct in order', () => {
+    const themes = STAGES.map((stage) => stage.theme)
+    expect(themes.every((theme) => theme !== undefined)).toBe(true)
+    expect(themes).toEqual(['coast', 'sea', 'storm', 'reef', 'trench', 'nest'])
+    expect(new Set(themes).size).toBe(TOTAL_STAGES)
   })
 })

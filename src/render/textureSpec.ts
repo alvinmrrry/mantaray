@@ -5,6 +5,7 @@
  * from vitest (node environment) without pulling in Phaser's `window` usage.
  * OWNER: W4 (render-audio).
  */
+import type { StageTheme } from '../sim/types'
 
 /** Texture keys required by the simulation contract. */
 export const REQUIRED_TEXTURES = [
@@ -41,6 +42,11 @@ export const EXTRA_TEXTURES = [
   'bg-mid',
   'bg-clouds',
   'title-emblem',
+  'boss-sea',
+  'boss-storm',
+  'boss-reef',
+  'boss-trench',
+  'boss-nest',
 ] as const
 
 export type ExtraTexture = (typeof EXTRA_TEXTURES)[number]
@@ -74,6 +80,11 @@ export const TEXTURE_SIZES: Record<string, readonly [number, number]> = {
   'bg-mid': [480, 1600],
   'bg-clouds': [480, 1200],
   'title-emblem': [360, 140],
+  'boss-sea': [160, 110],
+  'boss-storm': [160, 110],
+  'boss-reef': [160, 110],
+  'boss-trench': [160, 110],
+  'boss-nest': [160, 110],
 }
 
 /** Derives the enemy sprite key from an Enemy['kind'] (excluding boss). */
@@ -101,3 +112,43 @@ export const BULLET_TEXTURES = [
   'enemy-needle',
   'enemy-big',
 ] as const
+
+/** Boss texture key per stage theme (distinct boss style per stage). */
+export const BOSS_THEME_TEXTURES: Record<StageTheme, string> = {
+  coast: 'boss',
+  sea: 'boss-sea',
+  storm: 'boss-storm',
+  reef: 'boss-reef',
+  trench: 'boss-trench',
+  nest: 'boss-nest',
+}
+
+/** Background layer tint per stage theme (undefined = original palette). */
+export const THEME_BG_TINTS: Record<StageTheme, number | undefined> = {
+  coast: undefined,
+  sea: 0xcfe4ff,
+  storm: 0x98a8b8,
+  reef: 0x88e8c0,
+  trench: 0x9888c8,
+  nest: 0xe898a8,
+}
+
+/** Enemy sprite tint per stage theme (undefined = original palette). */
+export const THEME_ENEMY_TINTS: Record<StageTheme, number | undefined> = {
+  coast: undefined,
+  sea: 0x98c8ff,
+  storm: 0xc8d0d8,
+  reef: 0x98f0c8,
+  trench: 0xc8a8e8,
+  nest: 0xf098a8,
+}
+
+/** Boss sprite scale per stage theme (style size variation). */
+export const THEME_BOSS_SCALES: Record<StageTheme, number> = {
+  coast: 1,
+  sea: 1.05,
+  storm: 0.95,
+  reef: 1.1,
+  trench: 1.15,
+  nest: 1.3,
+}

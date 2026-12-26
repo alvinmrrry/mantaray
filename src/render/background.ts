@@ -8,6 +8,8 @@
  */
 import Phaser from 'phaser'
 import { WORLD_H, WORLD_W } from '../sim/constants'
+import type { StageTheme } from '../sim/types'
+import { THEME_BG_TINTS } from './textureSpec'
 
 interface Layer {
   sprite: Phaser.GameObjects.TileSprite
@@ -46,6 +48,16 @@ export class Background {
     addLayer('bg-water', BACKGROUND_SPEEDS.water, -100, 1)
     addLayer('bg-mid', BACKGROUND_SPEEDS.islands, -90, 1)
     addLayer('bg-clouds', BACKGROUND_SPEEDS.clouds, -80, 1)
+  }
+
+  /** Applies the stage-theme background palette (tints every layer). */
+  setTheme(theme: StageTheme): void {
+    if (this.destroyed) return
+    const tint = THEME_BG_TINTS[theme]
+    for (const layer of this.layers) {
+      if (tint === undefined) layer.sprite.clearTint()
+      else layer.sprite.setTint(tint)
+    }
   }
 
   /** Advance scrolling by dt seconds. */

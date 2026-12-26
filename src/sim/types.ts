@@ -217,6 +217,9 @@ export interface SpawnEvent {
   targetY?: number
 }
 
+/** Visual theme per stage: drives background palette, enemy tint and boss style. */
+export type StageTheme = 'coast' | 'sea' | 'storm' | 'reef' | 'trench' | 'nest'
+
 export interface StageDef {
   name: string
   /** total timeline length in seconds before boss warning */
@@ -226,4 +229,6 @@ export interface StageDef {
   bossEnterTime: number
   /** boss max HP for this stage (default 3600 when omitted) */
   bossMaxHp?: number
+  /** visual/skill theme for this stage (default 'coast' when omitted) */
+  theme?: StageTheme
 }

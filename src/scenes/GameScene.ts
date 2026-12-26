@@ -11,6 +11,7 @@ import { STAGES } from '../sim/stages'
 import type { GameState, InputState } from '../sim/types'
 import { Background } from '../render/background'
 import { Effects } from '../render/effects'
+import { BOSS_THEME_TEXTURES, THEME_BOSS_SCALES, THEME_ENEMY_TINTS } from '../render/textureSpec'
 import { TouchFlightController, detectTouchEnvironment } from '../render/touchFlight'
 import { isNewRecord, powerupLabel } from '../render/uiHelpers'
 import { sharedAudio } from '../audio/AudioSystem'
@@ -380,8 +381,11 @@ export class GameScene extends Phaser.Scene {
         if (!playedStageClear) sharedAudio.play('stage_clear')
       } else if (ev.type === 'stageAdvance') {
         // Announce the next stage right after the STAGE CLEAR banner.
-        const name = STAGES[ev.stage]?.name ?? `Stage ${ev.stage + 1}`
+        const stage = STAGES[ev.stage]
+        const name = stage?.name ?? `Stage ${ev.stage + 1}`
         this.toast = { text: name, start: this.uiTime, duration: 2.6 }
+        // Switch the background palette to the new stage theme.
+        this.background.setTheme(stage?.theme ?? 'coast')
       } else if (ev.type === 'powerup') {
         this.toast = { text: powerupLabel(ev.kind), start: this.uiTime, duration: 1.4 }
       }
@@ -391,6 +395,8 @@ export class GameScene extends Phaser.Scene {
   private syncVisuals(dt: number): void {
     const s = this.state
     const p = s.player
+    // Current stage theme drives enemy tint and boss style variants.
+    const theme = STAGES[s.stageIndex]?.theme ?? 'coast'
 
     // --- Player -----------------------------------------------------------
     this.playerSprite.setPosition(p.x, p.y).setVisible(p.alive)
@@ -469,7 +475,10 @@ export class GameScene extends Phaser.Scene {
         h.flash = Math.max(0, h.flash - dt)
         h.img.setTintFill(0xffffff)
       } else {
-        h.img.clearTint()
+        // Stage-theme enemy palette tint (undefined = original texture).
+        const enemyTint = THEME_ENEMY_TINTS[theme]
+        if (enemyTint === undefined) h.img.clearTint()
+        else h.img.setTint(enemyTint)
       }
       h.img.setPosition(e.x, e.y)
       h.img.setAlpha(1)
@@ -487,6 +496,9 @@ export class GameScene extends Phaser.Scene {
       if (!this.bossSprite.visible) {
         this.bossHp = boss.hp
         this.bossFlash = 0
+        // Stage-theme boss style: variant texture + scale.
+        this.bossSprite.setTexture(BOSS_THEME_TEXTURES[theme])
+        this.bossSprite.setScale(THEME_BOSS_SCALES[theme])
         this.bossSprite.setVisible(true)
       }
       if (boss.hp < this.bossHp) this.bossFlash = 0.08

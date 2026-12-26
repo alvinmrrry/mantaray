@@ -7,7 +7,7 @@ import { rngNext } from './rng'
 import { addScore } from './scoring'
 import { spawnEnemyBullet } from './enemies'
 import { STAGES } from './stages'
-import type { BossState, GameState } from './types'
+import type { BossState, GameState, StageTheme } from './types'
 
 const BOSS_MAX_HP = 3600
 const BOSS_RADIUS = 56
@@ -69,11 +69,58 @@ function bossVolleySfx(state: GameState, probability: number): void {
   }
 }
 
-function firePhaseOne(state: GameState, muzzleX: number, muzzleY: number, base: number): void {
-  // Wide 13-bullet fan spanning ±52 degrees.
-  const count = 13
-  const spread = (104 * Math.PI) / 180
-  const speed = 160
+/**
+ * Per-theme boss skill modifiers. Bullet DENSITY stays at the stage-1
+ * baseline (fan/ring counts, speeds, cadence) so the autopilot balance
+ * holds; skills vary via fan spread, ring spin rate and strafe movement.
+ */
+interface BossSkillMod {
+  /** seconds between successive volleys (baseline 0.85) */
+  fireInterval: number
+  /** multiplier applied to every bullet speed */
+  speedMul: number
+  /** bullet count of the phase-1 aimed fan */
+  fanCount: number
+  /** fan spread in degrees (phase 1) */
+  fanSpread: number
+  /** extra heavy-orb pairs added to the phase-2 fan */
+  extraHeavyOrbs: number
+  /** bullet count of the phase-3 radial ring */
+  ringCount: number
+  /** multiplier for the phase-3 ring spin rate */
+  spinMul: number
+}
+
+const THEME_BOSS_SKILLS: Record<StageTheme, BossSkillMod> = {
+  coast: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 104, extraHeavyOrbs: 0, ringCount: 26, spinMul: 1 },
+  sea: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 112, extraHeavyOrbs: 0, ringCount: 26, spinMul: 1.05 },
+  storm: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 120, extraHeavyOrbs: 0, ringCount: 26, spinMul: 1.1 },
+  reef: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 108, extraHeavyOrbs: 0, ringCount: 27, spinMul: 1.05 },
+  trench: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 116, extraHeavyOrbs: 0, ringCount: 26, spinMul: 1.15 },
+  nest: { fireInterval: 0.85, speedMul: 1, fanCount: 13, fanSpread: 124, extraHeavyOrbs: 0, ringCount: 27, spinMul: 1.1 },
+}
+
+/** Per-theme boss strafing movement pattern (rate/amplitude multipliers). */
+const THEME_BOSS_STRAFE: Record<StageTheme, { rateMul: number; ampMul: number }> = {
+  coast: { rateMul: 1, ampMul: 1 },
+  sea: { rateMul: 1.1, ampMul: 1 },
+  storm: { rateMul: 1.15, ampMul: 1.1 },
+  reef: { rateMul: 1.2, ampMul: 1.05 },
+  trench: { rateMul: 1.25, ampMul: 1.1 },
+  nest: { rateMul: 1.3, ampMul: 1.15 },
+}
+
+/** Reads the skill modifier set for the current stage's theme. */
+function bossSkillMod(state: GameState): BossSkillMod {
+  const theme = STAGES[state.stageIndex].theme ?? 'coast'
+  return THEME_BOSS_SKILLS[theme]
+}
+
+function firePhaseOne(state: GameState, muzzleX: number, muzzleY: number, base: number, mod: BossSkillMod): void {
+  // Wide aimed fan spanning ±fanSpread/2 degrees.
+  const count = mod.fanCount
+  const spread = (mod.fanSpread * Math.PI) / 180
+  const speed = 160 * mod.speedMul
   for (let i = 0; i < count; i++) {
     const angle = base - spread / 2 + (i * spread) / (count - 1)
     spawnEnemyBullet(
@@ -90,9 +137,9 @@ function firePhaseOne(state: GameState, muzzleX: number, muzzleY: number, base: 
   bossVolleySfx(state, 0.65)
 }
 
-function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: number): void {
-  // Aimed 4-needle fan plus six slow heavy orbs.
-  const needleSpeed = 290
+function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: number, mod: BossSkillMod): void {
+  // Aimed 4-needle fan plus slow heavy orbs (plus theme extra pairs).
+  const needleSpeed = 290 * mod.speedMul
   for (const offset of [-0.24, -0.08, 0.08, 0.24]) {
     const angle = base + offset
     spawnEnemyBullet(
@@ -106,7 +153,7 @@ function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: 
       1,
     )
   }
-  const bigSpeed = 130
+  const bigSpeed = 130 * mod.speedMul
   for (const offset of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5]) {
     const angle = base + offset
     spawnEnemyBullet(
@@ -120,6 +167,23 @@ function firePhaseTwo(state: GameState, muzzleX: number, muzzleY: number, base: 
       1,
     )
   }
+  // Theme-specific extra heavy-orb pairs (wider sweep).
+  for (let i = 0; i < mod.extraHeavyOrbs; i++) {
+    const extra = 0.7 + 0.2 * i
+    for (const offset of [-extra, extra]) {
+      const angle = base + offset
+      spawnEnemyBullet(
+        state,
+        muzzleX,
+        muzzleY,
+        Math.cos(angle) * bigSpeed,
+        Math.sin(angle) * bigSpeed,
+        'enemy-big',
+        9,
+        1,
+      )
+    }
+  }
   bossVolleySfx(state, 0.7)
 }
 
@@ -129,11 +193,12 @@ function firePhaseThree(
   muzzleY: number,
   base: number,
   timer: number,
+  mod: BossSkillMod,
 ): void {
-  // Rotating 26-bullet radial ring plus a narrow aimed needle fan.
-  const ringCount = 26
-  const spin = timer * 0.95
-  const orbSpeed = 135
+  // Rotating radial ring plus a narrow aimed needle fan.
+  const ringCount = mod.ringCount
+  const spin = timer * 0.95 * mod.spinMul
+  const orbSpeed = 135 * mod.speedMul
   for (let i = 0; i < ringCount; i++) {
     const angle = spin + (i * Math.PI * 2) / ringCount
     spawnEnemyBullet(
@@ -147,7 +212,7 @@ function firePhaseThree(
       1,
     )
   }
-  const needleSpeed = 290
+  const needleSpeed = 290 * mod.speedMul
   const needles = 4
   const spread = 0.48
   for (let i = 0; i < needles; i++) {
@@ -194,11 +259,14 @@ export function updateBoss(state: GameState, dt: number): void {
   syncBossPhase(state, boss)
 
   // Slow side-to-side strafing within x = 160..320 (inside the 120..360 window).
-  const strafeRate = boss.phase === 1 ? 0.75 : boss.phase === 2 ? 0.9 : 1.1
+  // Movement pattern varies per stage theme (rate/amplitude multipliers).
+  const strafe = THEME_BOSS_STRAFE[STAGES[state.stageIndex].theme ?? 'coast']
+  const strafeRate = (boss.phase === 1 ? 0.75 : boss.phase === 2 ? 0.9 : 1.1) * strafe.rateMul
+  const amplitude = BOSS_STRAFE_AMPLITUDE * strafe.ampMul
   boss.x = clamp(
-    WORLD_W / 2 + Math.sin(boss.timer * strafeRate) * BOSS_STRAFE_AMPLITUDE,
-    WORLD_W / 2 - BOSS_STRAFE_AMPLITUDE,
-    WORLD_W / 2 + BOSS_STRAFE_AMPLITUDE,
+    WORLD_W / 2 + Math.sin(boss.timer * strafeRate) * amplitude,
+    WORLD_W / 2 - amplitude,
+    WORLD_W / 2 + amplitude,
   )
   if (!Number.isFinite(boss.y)) boss.y = BOSS_ENTRY_Y
 
@@ -206,14 +274,16 @@ export function updateBoss(state: GameState, dt: number): void {
   const muzzleY = boss.y + boss.radius * 0.6
   const base = aimAngleAtPlayer(state, muzzleX, muzzleY)
 
-  if (boss.phase === 1 && boss.fireTimer >= 0.85) {
+  const mod = bossSkillMod(state)
+
+  if (boss.phase === 1 && boss.fireTimer >= mod.fireInterval) {
     boss.fireTimer = 0
-    firePhaseOne(state, muzzleX, muzzleY, base)
-  } else if (boss.phase === 2 && boss.fireTimer >= 0.85) {
+    firePhaseOne(state, muzzleX, muzzleY, base, mod)
+  } else if (boss.phase === 2 && boss.fireTimer >= mod.fireInterval) {
     boss.fireTimer = 0
-    firePhaseTwo(state, muzzleX, muzzleY, base)
-  } else if (boss.phase === 3 && boss.fireTimer >= 0.85) {
-    firePhaseThree(state, muzzleX, muzzleY, base, boss.timer)
+    firePhaseTwo(state, muzzleX, muzzleY, base, mod)
+  } else if (boss.phase === 3 && boss.fireTimer >= mod.fireInterval) {
+    firePhaseThree(state, muzzleX, muzzleY, base, boss.timer, mod)
     boss.fireTimer = 0
   }
 }

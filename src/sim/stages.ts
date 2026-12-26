@@ -115,6 +115,7 @@ function buildStage2(): SpawnEvent[] {
 
 const STAGE2: StageDef = {
   name: 'Stage 2 - Open Sea',
+  theme: 'sea',
   duration: 72,
   spawns: buildStage2(),
   bossEnterTime: 72,
@@ -156,6 +157,7 @@ function buildStage3(): SpawnEvent[] {
 
 const STAGE3: StageDef = {
   name: 'Stage 3 - Estuary Storm',
+  theme: 'storm',
   duration: 75,
   spawns: buildStage3(),
   bossEnterTime: 75,
@@ -197,6 +199,7 @@ function buildStage4(): SpawnEvent[] {
 
 const STAGE4: StageDef = {
   name: 'Stage 4 - Reef Maze',
+  theme: 'reef',
   duration: 78,
   spawns: buildStage4(),
   bossEnterTime: 78,
@@ -238,6 +241,7 @@ function buildStage5(): SpawnEvent[] {
 
 const STAGE5: StageDef = {
   name: 'Stage 5 - Deep Trench',
+  theme: 'trench',
   duration: 80,
   spawns: buildStage5(),
   bossEnterTime: 80,
@@ -279,6 +283,7 @@ function buildStage6(): SpawnEvent[] {
 
 const STAGE6: StageDef = {
   name: 'Stage 6 - Mantaray Nest',
+  theme: 'nest',
   duration: 82,
   spawns: buildStage6(),
   bossEnterTime: 82,
@@ -287,7 +292,7 @@ const STAGE6: StageDef = {
 
 /** All six stages in order; index matches GameState.stageIndex. */
 export const STAGES: StageDef[] = [
-  { ...STAGE1, bossMaxHp: 3600 },
+  { ...STAGE1, bossMaxHp: 3600, theme: 'coast' },
   STAGE2,
   STAGE3,
   STAGE4,

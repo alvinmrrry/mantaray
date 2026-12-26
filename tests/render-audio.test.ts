@@ -1,14 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  BOSS_THEME_TEXTURES,
   BULLET_TEXTURES,
   ENEMY_KINDS,
   EXTRA_TEXTURES,
   PICKUP_KINDS,
   REQUIRED_TEXTURES,
   TEXTURE_SIZES,
+  THEME_BG_TINTS,
+  THEME_BOSS_SCALES,
+  THEME_ENEMY_TINTS,
   enemyTextureKey,
   pickupTextureKey,
 } from '../src/render/textureSpec'
+import type { StageTheme } from '../src/sim/types'
 import {
   AudioSystem,
   BGM_BPM,
@@ -98,6 +103,31 @@ describe('procedural texture contract', () => {
     for (const key of ['bg-water', 'bg-mid', 'bg-clouds']) {
       expect(EXTRA_TEXTURES).toContain(key as (typeof EXTRA_TEXTURES)[number])
       expect(TEXTURE_SIZES[key]).toBeDefined()
+    }
+  })
+
+  it('maps every stage theme to a boss style texture with a defined size', () => {
+    const themes = Object.keys(BOSS_THEME_TEXTURES) as StageTheme[]
+    expect(themes.length).toBe(6)
+    expect(BOSS_THEME_TEXTURES.coast).toBe('boss')
+    for (const theme of themes) {
+      const key = BOSS_THEME_TEXTURES[theme]
+      if (theme !== 'coast') {
+        expect(EXTRA_TEXTURES).toContain(key as (typeof EXTRA_TEXTURES)[number])
+      }
+      expect(TEXTURE_SIZES[key]).toBeDefined()
+    }
+  })
+
+  it('defines valid bg/enemy tints and boss scales for every theme', () => {
+    const themes = Object.keys(THEME_BG_TINTS) as StageTheme[]
+    expect(themes.length).toBe(6)
+    for (const theme of themes) {
+      const bgTint = THEME_BG_TINTS[theme]
+      expect(bgTint === undefined || Number.isInteger(bgTint)).toBe(true)
+      const enemyTint = THEME_ENEMY_TINTS[theme]
+      expect(enemyTint === undefined || Number.isInteger(enemyTint)).toBe(true)
+      expect(THEME_BOSS_SCALES[theme]).toBeGreaterThan(0)
     }
   })
 })

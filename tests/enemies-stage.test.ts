@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SCORE_BOSS, STEP, WORLD_H, WORLD_W } from '../src/sim/constants'
 import { createGame } from '../src/sim/engine'
 import { STAGE1 } from '../src/sim/stage1'
+import { STAGES } from '../src/sim/stages'
 import {
   damageEnemy,
   spawnEnemy,
@@ -479,5 +480,68 @@ describe('stage 1 boss', () => {
     }
     expect(state.bullets.length).toBeGreaterThan(0)
     expectFiniteBullets(state)
+  })
+})
+
+describe('stage theme boss skills', () => {
+  /** Runs one phase-1 volley and returns the angular spread (degrees) of the orb fan. */
+  function measureFanSpread(stageIndex: number): number {
+    const state = createGame(11)
+    state.stageIndex = stageIndex
+    state.phase = 'boss'
+    spawnBoss(state)
+    const boss = state.boss!
+    // Entry lasts 2 seconds (150 steps clears the float accumulation).
+    for (let i = 0; i < 150; i++) updateBoss(state, STEP)
+    expect(boss.phase).toBe(1)
+    state.bullets.length = 0
+    state.events.length = 0
+    // Exactly one volley: the fire threshold is 0.85s = 51 steps.
+    for (let i = 0; i < 52; i++) updateBoss(state, STEP)
+    const orbs = state.bullets.filter((b) => b.texture === 'enemy-orb')
+    expect(orbs.length).toBeGreaterThanOrEqual(10)
+    const angles = orbs.map((b) => Math.atan2(b.vy, b.vx))
+    return ((Math.max(...angles) - Math.min(...angles)) * 180) / Math.PI
+  }
+
+  /** Samples the boss strafe and returns the max deviation from the playfield center. */
+  function maxStrafeDeviation(stageIndex: number): number {
+    const state = createGame(17)
+    state.stageIndex = stageIndex
+    state.phase = 'boss'
+    spawnBoss(state)
+    const boss = state.boss!
+    let maxDev = 0
+    for (let i = 0; i < 60 * 8; i++) {
+      updateBoss(state, STEP)
+      const dev = Math.abs(boss.x - WORLD_W / 2)
+      if (dev > maxDev) maxDev = dev
+    }
+    return maxDev
+  }
+
+  it('storm fan spread is wider than the coast baseline', () => {
+    const coastSpread = measureFanSpread(0)
+    const stormSpread = measureFanSpread(2)
+    expect(stormSpread).toBeGreaterThan(coastSpread)
+  })
+
+  it('nest boss strafes with a wider amplitude than coast', () => {
+    expect(maxStrafeDeviation(5)).toBeGreaterThan(maxStrafeDeviation(0))
+  })
+
+  it('every stage boss stays inside the strafe window', () => {
+    for (let stageIndex = 0; stageIndex < STAGES.length; stageIndex++) {
+      const state = createGame(19)
+      state.stageIndex = stageIndex
+      state.phase = 'boss'
+      spawnBoss(state)
+      const boss = state.boss!
+      for (let i = 0; i < 60 * 6; i++) {
+        updateBoss(state, STEP)
+        expect(boss.x).toBeGreaterThanOrEqual(120)
+        expect(boss.x).toBeLessThanOrEqual(360)
+      }
+    }
   })
 })

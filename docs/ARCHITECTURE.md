@@ -121,7 +121,13 @@ damageBoss(state, boss, damage, hitX, hitY): void
 STAGE1: StageDef
 STAGES: StageDef[]  // 6 stages, index matches GameState.stageIndex
 TOTAL_STAGES: number
+// StageDef.theme: StageTheme ('coast'|'sea'|'storm'|'reef'|'trench'|'nest') drives
+// background tint, enemy tint, boss style texture/scale and boss skill modifiers.
 ```
+
+Boss skills per theme (`THEME_BOSS_SKILLS` + `THEME_BOSS_STRAFE` in `boss.ts`) vary fan
+spread, ring spin/count and strafing movement while keeping bullet density at the
+stage-1 baseline so the autopilot balance tests hold.
 
 **W4 — `src/scenes/*`, `src/render/*`, `src/audio/*`** (presentation, no sim edits)
 
@@ -132,6 +138,12 @@ stepGame(state, input, dt): void
 // scoring
 loadHiScore(): number
 // textures: buildTextures(scene) creates ALL REQUIRED_TEXTURES (see src/render/textures.ts)
+// plus boss style variants per stage theme (boss-sea/boss-storm/boss-reef/
+// boss-trench/boss-nest, palette-blended copies of the base boss)
+// theme metadata: BOSS_THEME_TEXTURES / THEME_BG_TINTS / THEME_ENEMY_TINTS /
+// THEME_BOSS_SCALES in src/render/textureSpec.ts (pure, vitest-safe)
+// Background.setTheme(theme) tints parallax layers; GameScene applies enemy/boss
+// theme tint/scale/variant textures from the current stageIndex theme
 ```
 
 ## Gameplay design (v0.1)

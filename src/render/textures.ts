@@ -6,7 +6,9 @@
  * registered as a Phaser CanvasTexture. Keys/sizes live in ./textureSpec.ts.
  */
 import type Phaser from 'phaser'
+import type { StageTheme } from '../sim/types'
 import {
+  BOSS_THEME_TEXTURES,
   BULLET_TEXTURES,
   ENEMY_KINDS,
   EXTRA_TEXTURES,
@@ -1354,6 +1356,43 @@ const PAINTERS: Record<string, PainterDef> = {
   'title-emblem': { draw: drawTitleEmblem },
 }
 
+/** Palette blend target for each boss theme variant (RGB, 0-255). */
+const BOSS_THEME_BLEND: Record<StageTheme, readonly [number, number, number]> = {
+  coast: [255, 255, 255], // base texture kept as-is (no variant)
+  sea: [88, 199, 240],
+  storm: [143, 163, 184],
+  reef: [77, 224, 176],
+  trench: [122, 95, 208],
+  nest: [240, 104, 168],
+}
+
+/**
+ * Creates a boss style variant by blending the base boss pixels toward the
+ * theme color. Deterministic (no Math.random), same size as the base boss.
+ */
+function buildBossVariant(scene: Phaser.Scene, key: string, blend: readonly [number, number, number]): void {
+  if (scene.textures.exists(key)) return
+  const size = TEXTURE_SIZES[key]
+  if (!size) return
+  const [w, h] = size
+  const canvasTex = scene.textures.createCanvas(key, w, h)
+  if (!canvasTex) return
+  const ctx = canvasTex.getContext()
+  ctx.imageSmoothingEnabled = false
+  const base = scene.textures.get('boss').getSourceImage() as HTMLCanvasElement
+  ctx.drawImage(base, 0, 0)
+  const img = ctx.getImageData(0, 0, w, h)
+  const data = img.data
+  const factor = 0.42
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = Math.round(data[i] + (blend[0] - data[i]) * factor)
+    data[i + 1] = Math.round(data[i + 1] + (blend[1] - data[i + 1]) * factor)
+    data[i + 2] = Math.round(data[i + 2] + (blend[2] - data[i + 2]) * factor)
+  }
+  ctx.putImageData(img, 0, 0)
+  canvasTex.refresh()
+}
+
 /** Builds every procedural texture (required + extras) into the scene's texture manager. */
 export function buildTextures(scene: Phaser.Scene): void {
   const keys: string[] = [...REQUIRED_TEXTURES, ...EXTRA_TEXTURES]
@@ -1377,6 +1416,11 @@ export function buildTextures(scene: Phaser.Scene): void {
     if (!scene.textures.exists(key)) {
       console.warn(`[textures] failed to create required texture: ${key}`)
     }
+  }
+  // Boss style variants per stage theme (palette-blended copies of the base boss).
+  for (const theme of Object.keys(BOSS_THEME_BLEND) as StageTheme[]) {
+    if (theme === 'coast') continue
+    buildBossVariant(scene, BOSS_THEME_TEXTURES[theme], BOSS_THEME_BLEND[theme])
   }
   // Keep derived key helpers referenced for documentation/type-safety.
   void BULLET_TEXTURES
