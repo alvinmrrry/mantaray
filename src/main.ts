@@ -1,5 +1,5 @@
 /**
- * Phaser bootstrap. OWNER: coordinator (frozen).
+ * Phaser bootstrap. Modern HD hard-surface rendering configuration.
  */
 import Phaser from 'phaser'
 import { WORLD_H, WORLD_W } from './sim/constants'
@@ -15,8 +15,9 @@ new Phaser.Game({
   height: WORLD_H,
   parent: 'game',
   backgroundColor: '#030816',
-  pixelArt: true,
-  roundPixels: true,
+  pixelArt: false,
+  antialias: true,
+  roundPixels: false,
   input: {
     activePointers: 3,
   },

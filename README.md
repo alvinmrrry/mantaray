@@ -11,14 +11,17 @@ Deployed to GitHub Pages: <https://alvinmrrry.github.io/mantaray/>
 
 ## Features
 
-- **Arcade shoot 'em up gameplay**: 8-way movement, pixel-perfect small hitbox, reserve ships,
-  respawn invulnerability and six escalating stages (Stage 1 timeline through the Mantaray Nest)
-  each ending in a 3-phase boss with scaling HP. Each stage carries a visual/skill theme
-  (`coast/sea/storm/reef/trench/nest`): tinted background palette, tinted enemy sprites,
-  distinct boss style textures/scales and varied boss attack patterns (fan spread, ring
-  spin, strafe movement).
-- **Weapons & pickups**: red Vulcan spread gun, blue piercing Laser (both Lv1–3), homing missiles
-  (Lv0–3), screen-clearing bombs (max 5), medal score pickups, and a pickup magnet.
+- **Arcade shoot 'em up gameplay**: 8-way movement with aircraft banking, cast drop shadows,
+  pixel-perfect small hitbox, reserve ships, respawn invulnerability and six escalating stages
+  (Coastal Approach → Open Sea Armada → Tempest Front → Bioluminescent Reef → Abyssal Trench →
+  Mantaray Citadel), each with its own bespoke 3-layer HD parallax environment, live weather FX
+  (storm rain & lightning, bioluminescent spores, volcanic embers, citadel speed streaks),
+  faction-painted evolving enemies, and a unique 3-phase HD Boss with distinct silhouette and
+  attack patterns (`IRON MANTA`, `AEGIS CARRIER`, `TEMPEST TWIN`, `PRISM NAUTILUS`,
+  `ABYSSAL MAGMA`, `OMEGA CITADEL`).
+- **Weapons & pickups**: red Vulcan spread gun, blue piercing Laser (both Lv1–3; switching
+  weapons preserves your current upgrade level), homing missiles (Lv0–3), screen-clearing bombs
+  (max 5), medal score pickups, and a pickup magnet.
 - **Boss fight**: boss warning banner, HP bar with phase readout, phase flashes, big explosion
   sequence, STAGE CLEAR celebration and automatic progression to the next stage; the final
   stage boss ends the run with MISSION COMPLETE.

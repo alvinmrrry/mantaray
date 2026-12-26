@@ -84,18 +84,28 @@ export function collectPickup(state: GameState, pickup: Pickup): void {
   switch (pickup.kind) {
     case 'red':
       if (p.weapon === 'vulcan') {
-        p.weaponLevel = Math.min(MAX_WEAPON_LEVEL, p.weaponLevel + 1)
+        if (p.weaponLevel >= MAX_WEAPON_LEVEL) {
+          p.weaponLevel = MAX_WEAPON_LEVEL
+          addScore(state, FULL_PICKUP_BONUS)
+        } else {
+          p.weaponLevel += 1
+        }
       } else {
+        // Switching weapons preserves the current weapon level so accidental pickup
+        // collection never downgrades a maxed-out ship back to Lv1.
         p.weapon = 'vulcan'
-        p.weaponLevel = 1
       }
       break
     case 'blue':
       if (p.weapon === 'laser') {
-        p.weaponLevel = Math.min(MAX_WEAPON_LEVEL, p.weaponLevel + 1)
+        if (p.weaponLevel >= MAX_WEAPON_LEVEL) {
+          p.weaponLevel = MAX_WEAPON_LEVEL
+          addScore(state, FULL_PICKUP_BONUS)
+        } else {
+          p.weaponLevel += 1
+        }
       } else {
         p.weapon = 'laser'
-        p.weaponLevel = 1
       }
       break
     case 'missile':

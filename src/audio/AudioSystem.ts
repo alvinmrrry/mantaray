@@ -1,17 +1,11 @@
 /**
- * WebAudio synthesized sound effects + stage BGM. OWNER: W4 (render-audio).
+ * WebAudio synthesized sound effects + adaptive per-stage & boss BGM.
+ * OWNER: W4 (render-audio).
  *
- * No external audio assets: every SFX and the looping stage theme are
- * synthesized with oscillators / noise buffers. AudioContext is created lazily
- * on the first play/startBgm (which happens after the Enter key gesture on the
- * title screen) and every method is a safe no-op when WebAudio is unavailable
- * (e.g. Node tests).
- *
- * Shared singleton: Title / Game / GameOver use `sharedAudio` so BGM continues
- * seamlessly across scene transitions without overlapping loops. GameScene and
- * GameOverScene stop the BGM on shutdown/entry; Title starts it on Enter.
+ * No external audio assets: every SFX and the looping stage/boss themes are
+ * synthesized with oscillators / noise buffers. Safe no-op in Node tests.
  */
-import type { SfxName } from '../sim/types'
+import type { SfxName, StageTheme } from '../sim/types'
 
 /** All SFX names defined by the simulation contract. */
 export const SFX_NAMES: readonly SfxName[] = [
@@ -44,15 +38,86 @@ export function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12)
 }
 
-/** Bass root notes per bar (A minor: Am - F - G - Am). */
-const BASS_ROOTS = [45, 41, 43, 45] as const
-/** Arpeggio chord tones per bar. */
-const ARP_CHORDS: ReadonlyArray<readonly number[]> = [
-  [69, 72, 76, 72], // Am
-  [65, 69, 72, 69], // F
-  [67, 71, 74, 71], // G
-  [69, 72, 76, 81], // Am (top)
-]
+interface BgmTrack {
+  bass: readonly [number, number, number, number]
+  chords: ReadonlyArray<readonly number[]>
+  leadWave: OscillatorType
+}
+
+/** Distinct musical keys & moods for each of the 6 stages + intense boss mode. */
+const STAGE_TRACKS: Record<StageTheme, BgmTrack> = {
+  coast: {
+    bass: [45, 41, 43, 45], // Am - F - G - Am
+    chords: [
+      [69, 72, 76, 72],
+      [65, 69, 72, 69],
+      [67, 71, 74, 71],
+      [69, 72, 76, 81],
+    ],
+    leadWave: 'square',
+  },
+  sea: {
+    bass: [38, 46, 48, 45], // Dm - Bb - C - A
+    chords: [
+      [62, 65, 69, 74],
+      [62, 65, 70, 65],
+      [64, 67, 72, 67],
+      [61, 64, 69, 73],
+    ],
+    leadWave: 'sawtooth',
+  },
+  storm: {
+    bass: [36, 44, 43, 39], // Cm - Ab - G - Eb
+    chords: [
+      [60, 63, 67, 72],
+      [63, 68, 72, 68],
+      [62, 67, 71, 74],
+      [63, 67, 70, 75],
+    ],
+    leadWave: 'sawtooth',
+  },
+  reef: {
+    bass: [40, 48, 45, 47], // Em - C - Am - B
+    chords: [
+      [64, 67, 71, 76],
+      [64, 67, 72, 76],
+      [64, 69, 72, 76],
+      [66, 71, 75, 78],
+    ],
+    leadWave: 'triangle',
+  },
+  trench: {
+    bass: [42, 38, 40, 37], // F#m - D - E - C#
+    chords: [
+      [66, 69, 73, 78],
+      [62, 66, 69, 74],
+      [64, 68, 71, 76],
+      [61, 65, 68, 73],
+    ],
+    leadWave: 'sawtooth',
+  },
+  nest: {
+    bass: [47, 43, 45, 42], // Bm - G - A - F#
+    chords: [
+      [71, 74, 78, 83],
+      [67, 71, 74, 79],
+      [69, 73, 76, 81],
+      [66, 70, 73, 78],
+    ],
+    leadWave: 'sawtooth',
+  },
+}
+
+const BOSS_TRACK: BgmTrack = {
+  bass: [40, 41, 43, 41], // Phrygian intense boss riff (E - F - G - F)
+  chords: [
+    [64, 65, 71, 76],
+    [65, 69, 72, 77],
+    [67, 71, 74, 79],
+    [65, 70, 74, 77],
+  ],
+  leadWave: 'sawtooth',
+}
 
 type AudioContextCtor = new () => AudioContext
 
@@ -73,6 +138,8 @@ export class AudioSystem {
   private bgmNextTime = 0
   private bgmStep = 0
   private bgmPlaying = false
+  private bgmTheme: StageTheme = 'coast'
+  private bgmBoss = false
 
   /** Play a one-shot synthesized sound effect. Safe no-op without WebAudio. */
   play(name: SfxName): void {
@@ -90,6 +157,12 @@ export class AudioSystem {
     } catch {
       /* audio failures must never break gameplay */
     }
+  }
+
+  /** Switches the active BGM progression to match the current stage or boss fight. */
+  setBgmTheme(theme: StageTheme, isBoss = false): void {
+    this.bgmTheme = theme
+    this.bgmBoss = isBoss
   }
 
   /** Starts the looping stage BGM (idempotent: no duplicate loops). */
@@ -369,7 +442,7 @@ export class AudioSystem {
   }
 
   // -------------------------------------------------------------------------
-  // BGM sequencer (lookahead scheduling of 16th notes)
+  // Adaptive BGM sequencer (lookahead scheduling of 16th notes)
   // -------------------------------------------------------------------------
 
   private scheduleBgm(): void {
@@ -392,30 +465,31 @@ export class AudioSystem {
   }
 
   private scheduleStep(dest: AudioNode, step: number, t: number): void {
+    const track = this.bgmBoss ? BOSS_TRACK : STAGE_TRACKS[this.bgmTheme]
     const bar = Math.floor(step / 16) % 4
     const s = step % 16
-    const root = BASS_ROOTS[bar]
+    const root = track.bass[bar]
 
-    // Driving 16th-note bassline with octave jumps.
+    // Driving 16th-note bassline with octave jumps (double-time punch in boss mode).
     const octave = s % 4 === 2 || s % 8 === 7 ? 12 : 0
     const bassFreq = midiToFreq(root + octave)
-    this.tone(dest, 'triangle', bassFreq, bassFreq, t, 0.095, 0.11, 0.005)
-    if (s % 2 === 0) {
-      this.tone(dest, 'square', bassFreq, bassFreq, t, 0.06, 0.03, 0.003)
+    this.tone(dest, 'triangle', bassFreq, bassFreq, t, 0.095, this.bgmBoss ? 0.13 : 0.11, 0.005)
+    if (s % 2 === 0 || this.bgmBoss) {
+      this.tone(dest, 'square', bassFreq, bassFreq, t, 0.055, this.bgmBoss ? 0.036 : 0.03, 0.003)
     }
 
-    // Arpeggio lead.
-    const chord = ARP_CHORDS[bar]
+    // Arpeggio synth lead.
+    const chord = track.chords[bar]
     const arpNote = chord[s % chord.length] + (s === 15 ? 12 : 0)
     const arpFreq = midiToFreq(arpNote)
-    this.tone(dest, 'square', arpFreq, arpFreq, t, 0.08, 0.035, 0.004)
+    this.tone(dest, track.leadWave, arpFreq, arpFreq, t, 0.08, this.bgmBoss ? 0.042 : 0.035, 0.004)
     if (s % 2 === 0) {
       this.tone(dest, 'triangle', arpFreq * 2, arpFreq * 2, t, 0.1, 0.022, 0.004)
     }
 
-    // Percussion: kick, snare, hi-hats.
-    if (s % 4 === 0) {
-      this.tone(dest, 'sine', 130, 42, t, 0.14, 0.13, 0.002)
+    // Percussion: kick, snare, hi-hats (extra kick pulse during boss fights).
+    if (s % 4 === 0 || (this.bgmBoss && s === 14)) {
+      this.tone(dest, 'sine', 135, 42, t, 0.14, this.bgmBoss ? 0.15 : 0.13, 0.002)
     }
     if (s === 4 || s === 12) {
       this.noise(dest, t, 0.12, 0.085, 'bandpass', 1900, 1200, 1)

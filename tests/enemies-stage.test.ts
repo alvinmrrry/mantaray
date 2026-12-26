@@ -9,7 +9,7 @@ import {
   updateEnemies,
   updateSpawning,
 } from '../src/sim/enemies'
-import { damageBoss, spawnBoss, updateBoss } from '../src/sim/boss'
+import { BOSS_PROFILES, damageBoss, spawnBoss, updateBoss } from '../src/sim/boss'
 import type { Enemy, GameState, SpawnEvent } from '../src/sim/types'
 
 function expectFiniteEnemy(enemy: Enemy): void {
@@ -530,8 +530,15 @@ describe('stage theme boss skills', () => {
     expect(maxStrafeDeviation(5)).toBeGreaterThan(maxStrafeDeviation(0))
   })
 
-  it('every stage boss stays inside the strafe window', () => {
+  it('every stage boss stays inside the strafe window and has a distinct profile', () => {
+    const names = new Set<string>()
     for (let stageIndex = 0; stageIndex < STAGES.length; stageIndex++) {
+      const theme = STAGES[stageIndex].theme ?? 'coast'
+      names.add(BOSS_PROFILES[theme].name)
+      // Verify no ground unit pops into the lower screen out of thin air
+      for (const ev of STAGES[stageIndex].spawns) {
+        expect(ev.y, `stage ${stageIndex + 1} spawn ${ev.kind} enters from top`).toBeLessThanOrEqual(60)
+      }
       const state = createGame(19)
       state.stageIndex = stageIndex
       state.phase = 'boss'
@@ -543,5 +550,36 @@ describe('stage theme boss skills', () => {
         expect(boss.x).toBeLessThanOrEqual(360)
       }
     }
+    expect(names.size).toBe(STAGES.length)
+  })
+
+  it('stage 2+ enemies evolve firing behavior beyond stage 1 baseline', () => {
+    const seaState = createGame(33)
+    seaState.stageIndex = 1 // sea
+    const seaHeli = spawnEnemy(seaState, {
+      time: 0,
+      kind: 'heli',
+      x: 240,
+      y: 180,
+      targetX: 240,
+      targetY: 180,
+    })
+    seaHeli.fireTimer = 0
+    updateEnemies(seaState, STEP)
+    expect(seaState.bullets.filter((b) => b.texture === 'enemy-orb').length).toBe(4)
+
+    const nestState = createGame(33)
+    nestState.stageIndex = 5 // nest
+    const nestHeli = spawnEnemy(nestState, {
+      time: 0,
+      kind: 'heli',
+      x: 240,
+      y: 180,
+      targetX: 240,
+      targetY: 180,
+    })
+    nestHeli.fireTimer = 0
+    updateEnemies(nestState, STEP)
+    expect(nestState.bullets.filter((b) => b.texture === 'enemy-orb').length).toBe(6)
   })
 })

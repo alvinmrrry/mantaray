@@ -1,5 +1,6 @@
 /**
- * Enemy spawning, AI, enemy bullets, enemy damage. OWNER: W3 (enemies-stage).
+ * Enemy spawning, AI, per-stage theme evolution, enemy bullets, enemy damage.
+ * OWNER: W3 (enemies-stage).
  */
 import { WORLD_H, WORLD_W } from './constants'
 import { angleTo, clamp } from './math'
@@ -15,9 +16,38 @@ import type {
   GameState,
   PickupKind,
   SpawnEvent,
+  StageTheme,
 } from './types'
 
 type EnemyKind = Enemy['kind']
+
+/**
+ * Per-theme enemy behavior modifiers: fire cadence multiplier, movement speed
+ * multiplier, sway amplitude, and pattern variant. Stage 1 ('coast') keeps the
+ * baseline; Stages 2-6 escalate with distinct firing & movement patterns.
+ */
+interface EnemyThemeMod {
+  theme: StageTheme
+  fireMul: number
+  speedMul: number
+  swayMul: number
+  turretBurst: number
+}
+
+const THEME_ENEMY_MODIFIERS: Record<StageTheme, EnemyThemeMod> = {
+  coast: { theme: 'coast', fireMul: 1.0, speedMul: 1.0, swayMul: 1.0, turretBurst: 3 },
+  sea: { theme: 'sea', fireMul: 0.98, speedMul: 1.06, swayMul: 1.25, turretBurst: 3 },
+  storm: { theme: 'storm', fireMul: 0.96, speedMul: 1.12, swayMul: 1.4, turretBurst: 4 },
+  reef: { theme: 'reef', fireMul: 0.96, speedMul: 1.08, swayMul: 1.3, turretBurst: 3 },
+  trench: { theme: 'trench', fireMul: 0.94, speedMul: 1.12, swayMul: 1.2, turretBurst: 4 },
+  nest: { theme: 'nest', fireMul: 0.92, speedMul: 1.15, swayMul: 1.35, turretBurst: 4 },
+}
+
+/** Reads the behavior modifier set for the current stage's theme. */
+function enemyThemeMod(state: GameState): EnemyThemeMod {
+  const theme = STAGES[state.stageIndex]?.theme ?? 'coast'
+  return THEME_ENEMY_MODIFIERS[theme]
+}
 
 interface EnemyStats {
   hp: number
@@ -44,10 +74,9 @@ const EXPLOSION_SCALE: Record<EnemyKind, number> = {
 const HELI_DROP_CYCLE: PickupKind[] = ['red', 'blue', 'missile', 'bomb']
 
 /**
- * Explicit deterministic drop plan encoded in stage1.ts via per-spawn hp markers.
- * Unmarked helis use a deterministic per-GameState drop counter (red -> blue ->
- * missile -> bomb); unmarked tanks keep the RNG drop table. This keeps default
- * spawnEnemy + damageEnemy behavior backwards compatible.
+ * Explicit deterministic drop plan encoded in stage1.ts / stages.ts via per-spawn
+ * hp markers. Unmarked helis use a deterministic per-GameState drop counter
+ * (red -> blue -> missile -> bomb); unmarked tanks keep the RNG drop table.
  */
 const HELI_DROP_BY_HP: Record<number, PickupKind> = {
   11: 'red',
@@ -70,7 +99,7 @@ const TANK_DROP_BY_HP: Record<number, PickupKind> = {
  *    and not yet fired (state.spawnIndex)
  *  - when state.stageTime >= current stage's bossEnterTime and state.phase ===
  *    'playing': emit { type: 'bossWarn' } once, set state.phase = 'boss',
- *    call spawnBoss(state) (boss HP comes from the current stage definition)
+ *    call spawnBoss(state)
  */
 export function updateSpawning(state: GameState, dt: number): void {
   void dt
@@ -161,16 +190,18 @@ function shootAtPlayer(
   )
 }
 
-function updateFighter(state: GameState, enemy: Enemy, dt: number): void {
+function updateFighter(state: GameState, enemy: Enemy, dt: number, mod: EnemyThemeMod): void {
   if (enemy.phase === 0) {
     // Descend to the formation waypoint.
     const dy = enemy.targetY - enemy.y
     const dx = enemy.targetX - enemy.x
+    const entrySpeedY = 130 * mod.speedMul
+    const entrySpeedX = 100 * mod.speedMul
     if (Math.abs(dy) > 0.5 && enemy.y < enemy.targetY) {
-      enemy.y += Math.min(Math.abs(dy), 130 * dt)
+      enemy.y += Math.min(Math.abs(dy), entrySpeedY * dt)
     }
     if (Math.abs(dx) > 0.5) {
-      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), 100 * dt)
+      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), entrySpeedX * dt)
     }
     if (enemy.y >= enemy.targetY - 0.5) {
       enemy.y = enemy.targetY
@@ -180,31 +211,60 @@ function updateFighter(state: GameState, enemy: Enemy, dt: number): void {
     }
   } else {
     enemy.timer += dt
+    const swayAmp = 18 * mod.swayMul
+    const swayFreq = 1.6 * mod.speedMul
     enemy.x = clamp(
-      enemy.targetX + Math.sin(enemy.age * 1.6 + enemy.id * 0.7) * 18,
+      enemy.targetX + Math.sin(enemy.age * swayFreq + enemy.id * 0.7) * swayAmp,
       20,
       WORLD_W - 20,
     )
-    enemy.y = enemy.targetY + Math.sin(enemy.age * 2.1 + enemy.id) * 4
+    // Storm & nest fighters weave vertically with more presence.
+    const bobAmp = mod.theme === 'storm' || mod.theme === 'nest' ? 10 : 4
+    enemy.y = enemy.targetY + Math.sin(enemy.age * 2.1 + enemy.id) * bobAmp
   }
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 0.85 + rngNext(state.rng) * 0.35
+    enemy.fireTimer = (0.85 + rngNext(state.rng) * 0.35) * mod.fireMul
     const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
     const speed = 195
-    for (const offset of [-0.24, 0, 0.24]) {
-      const angle = base + offset
-      spawnEnemyBullet(
-        state,
-        enemy.x,
-        enemy.y,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        'enemy-orb',
-        5,
-        1,
-      )
+    if (mod.theme === 'storm') {
+      // Storm interceptors: fast twin angled needles + center orb
+      spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(base) * speed, Math.sin(base) * speed, 'enemy-orb', 5, 1)
+      for (const offset of [-0.28, 0.28]) {
+        const a = base + offset
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(a) * 235, Math.sin(a) * 235, 'enemy-needle', 4, 1)
+      }
+    } else if (mod.theme === 'reef') {
+      // Reef fighters: alternating wide crescent / focused volley
+      const wide = Math.floor(enemy.age * 2) % 2 === 0
+      const offsets = wide ? [-0.36, -0.12, 0.12, 0.36] : [-0.18, 0, 0.18]
+      for (const offset of offsets) {
+        const a = base + offset
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(a) * speed, Math.sin(a) * speed, 'enemy-orb', 5, 1)
+      }
+    } else if (mod.theme === 'nest') {
+      // Citadel elite fighters: crisp 4-way fan
+      for (const offset of [-0.3, -0.1, 0.1, 0.3]) {
+        const a = base + offset
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(a) * 205, Math.sin(a) * 205, 'enemy-orb', 5, 1)
+      }
+    } else {
+      // Coast / Sea / Trench: aimed 3-way spread (trench slightly wider & sharper)
+      const spread = mod.theme === 'trench' ? 0.3 : mod.theme === 'sea' ? 0.27 : 0.24
+      for (const offset of [-spread, 0, spread]) {
+        const angle = base + offset
+        spawnEnemyBullet(
+          state,
+          enemy.x,
+          enemy.y,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed,
+          'enemy-orb',
+          5,
+          1,
+        )
+      }
     }
     if (rngNext(state.rng) < 0.25) emitEnemyShoot(state)
   }
@@ -221,7 +281,7 @@ function updateFighter(state: GameState, enemy: Enemy, dt: number): void {
   }
 }
 
-function updateDiver(state: GameState, enemy: Enemy, dt: number): void {
+function updateDiver(state: GameState, enemy: Enemy, dt: number, mod: EnemyThemeMod): void {
   if (enemy.phase === 0) {
     enemy.phase = 1
     const side =
@@ -232,21 +292,25 @@ function updateDiver(state: GameState, enemy: Enemy, dt: number): void {
           : enemy.id % 2 === 0
             ? 1
             : -1
-    enemy.vx = side * 100
-    enemy.vy = 200
+    enemy.vx = side * 100 * mod.speedMul
+    enemy.vy = 200 * mod.speedMul
   }
 
-  const sway = Math.sin(enemy.age * 5 + enemy.id * 0.8) * 90
+  const sway = Math.sin(enemy.age * 5 * mod.speedMul + enemy.id * 0.8) * 90 * mod.swayMul
   enemy.x += (enemy.vx + sway) * dt
-  enemy.vy = Math.min(320, enemy.vy + 18 * dt)
+  enemy.vy = Math.min(340, enemy.vy + 18 * mod.speedMul * dt)
   enemy.y += enemy.vy * dt
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 0.95 + rngNext(state.rng) * 0.4
+    enemy.fireTimer = (0.95 + rngNext(state.rng) * 0.4) * mod.fireMul
     const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
     const speed = 245
-    for (const offset of [-0.08, 0.08]) {
+    const offsets =
+      mod.theme === 'storm' || mod.theme === 'trench' || mod.theme === 'nest'
+        ? [-0.15, 0, 0.15]
+        : [-0.08, 0.08]
+    for (const offset of offsets) {
       const angle = base + offset
       spawnEnemyBullet(
         state,
@@ -272,15 +336,15 @@ function updateDiver(state: GameState, enemy: Enemy, dt: number): void {
   }
 }
 
-function updateHeli(state: GameState, enemy: Enemy, dt: number): void {
+function updateHeli(state: GameState, enemy: Enemy, dt: number, mod: EnemyThemeMod): void {
   if (enemy.phase === 0) {
     const dy = enemy.targetY - enemy.y
     const dx = enemy.targetX - enemy.x
     if (Math.abs(dy) > 0.5) {
-      enemy.y += Math.sign(dy) * Math.min(Math.abs(dy), 80 * dt)
+      enemy.y += Math.sign(dy) * Math.min(Math.abs(dy), 85 * mod.speedMul * dt)
     }
     if (Math.abs(dx) > 0.5) {
-      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), 70 * dt)
+      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), 75 * mod.speedMul * dt)
     }
     if (Math.abs(enemy.y - enemy.targetY) <= 0.5 && Math.abs(enemy.x - enemy.targetX) <= 0.5) {
       enemy.x = enemy.targetX
@@ -291,11 +355,11 @@ function updateHeli(state: GameState, enemy: Enemy, dt: number): void {
   } else if (enemy.phase === 1) {
     enemy.timer += dt
     enemy.x = clamp(
-      enemy.targetX + Math.sin(enemy.age * 0.9 + enemy.id) * 45,
+      enemy.targetX + Math.sin(enemy.age * 0.9 * mod.speedMul + enemy.id) * 45 * mod.swayMul,
       30,
       WORLD_W - 30,
     )
-    enemy.y = enemy.targetY + Math.sin(enemy.age * 1.8 + enemy.id * 0.5) * 5
+    enemy.y = enemy.targetY + Math.sin(enemy.age * 1.8 + enemy.id * 0.5) * 6
     // Scripted powerup carriers stay on station until killed so their drop is
     // never lost by flying off the top; default helis still retire at 15s.
     const retireAge = HELI_DROP_BY_HP[enemy.maxHp] !== undefined ? 60 : 15
@@ -312,27 +376,51 @@ function updateHeli(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.phase !== 2 && enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 1.05
+    enemy.fireTimer = 1.05 * mod.fireMul
     const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
     const speed = 185
-    for (const offset of [-0.36, 0, 0.36]) {
-      const angle = base + offset
-      spawnEnemyBullet(
-        state,
-        enemy.x,
-        enemy.y,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        'enemy-orb',
-        6,
-        1,
-      )
+    if (mod.theme === 'sea') {
+      // Naval assault gunship: 4-way naval broadside
+      for (const offset of [-0.42, -0.14, 0.14, 0.42]) {
+        const angle = base + offset
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * speed, Math.sin(angle) * speed, 'enemy-orb', 6, 1)
+      }
+    } else if (mod.theme === 'reef' || mod.theme === 'nest') {
+      // Reef / Citadel heavy drone: pulsing radial mini-ring (5 or 6 orbs)
+      const count = mod.theme === 'nest' ? 6 : 5
+      const spin = enemy.age * 0.7
+      for (let i = 0; i < count; i++) {
+        const angle = spin + (i * Math.PI * 2) / count
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * 165, Math.sin(angle) * 165, 'enemy-orb', 6, 1)
+      }
+    } else if (mod.theme === 'trench') {
+      // Trench gunship: aimed 3-way orb + center fast needle
+      for (const offset of [-0.36, 0, 0.36]) {
+        const angle = base + offset
+        spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(angle) * speed, Math.sin(angle) * speed, 'enemy-orb', 6, 1)
+      }
+      spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(base) * 250, Math.sin(base) * 250, 'enemy-needle', 4, 1)
+    } else {
+      // Coast / Storm: 3-way aimed spread
+      for (const offset of [-0.36, 0, 0.36]) {
+        const angle = base + offset
+        spawnEnemyBullet(
+          state,
+          enemy.x,
+          enemy.y,
+          Math.cos(angle) * speed,
+          Math.sin(angle) * speed,
+          'enemy-orb',
+          6,
+          1,
+        )
+      }
     }
     if (rngNext(state.rng) < 0.7) emitEnemyShoot(state)
   }
 }
 
-function updateTurret(state: GameState, enemy: Enemy, dt: number): void {
+function updateTurret(state: GameState, enemy: Enemy, dt: number, mod: EnemyThemeMod): void {
   if (enemy.phase === 0) {
     const dx = enemy.targetX - enemy.x
     const dy = enemy.targetY - enemy.y
@@ -342,7 +430,7 @@ function updateTurret(state: GameState, enemy: Enemy, dt: number): void {
       enemy.y = enemy.targetY
       enemy.phase = 1
     } else {
-      const step = Math.min(dist, 80 * dt)
+      const step = Math.min(dist, 95 * mod.speedMul * dt)
       enemy.x += (dx / dist) * step
       enemy.y += (dy / dist) * step
     }
@@ -351,31 +439,35 @@ function updateTurret(state: GameState, enemy: Enemy, dt: number): void {
   if (enemy.phase >= 1) {
     enemy.fireTimer -= dt
     if (enemy.phase === 1 && enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-      // Burst of 3 needles: phases 4 -> 3 -> 2 -> 1 each fire one shot.
-      enemy.phase = 4
+      // Burst of `turretBurst` needles: phases (burst+1) -> ... -> 2 -> 1 each fire one shot.
+      enemy.phase = mod.turretBurst + 1
       enemy.timer = 0
-      enemy.fireTimer = 0.95
+      enemy.fireTimer = 0.95 * mod.fireMul
     } else if (enemy.phase > 1) {
       enemy.timer -= dt
       if (enemy.timer <= 0 && isOnScreen(enemy)) {
-        shootAtPlayer(state, enemy, 265, 'enemy-needle', 4, 1)
+        const offset =
+          mod.theme === 'reef' || mod.theme === 'nest'
+            ? (enemy.phase % 2 === 0 ? -0.07 : 0.07)
+            : 0
+        shootAtPlayer(state, enemy, 265, 'enemy-needle', 4, 1, offset)
         if (rngNext(state.rng) < 0.35) emitEnemyShoot(state)
         enemy.phase -= 1
-        enemy.timer = 0.12
+        enemy.timer = 0.11
       }
     }
   }
 }
 
-function updateTank(state: GameState, enemy: Enemy, dt: number): void {
+function updateTank(state: GameState, enemy: Enemy, dt: number, mod: EnemyThemeMod): void {
   if (enemy.phase === 0) {
     const dy = enemy.targetY - enemy.y
     const dx = enemy.targetX - enemy.x
     if (Math.abs(dy) > 0.5) {
-      enemy.y += Math.sign(dy) * Math.min(Math.abs(dy), 60 * dt)
+      enemy.y += Math.sign(dy) * Math.min(Math.abs(dy), 85 * mod.speedMul * dt)
     }
     if (Math.abs(dx) > 0.5) {
-      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), 50 * dt)
+      enemy.x += Math.sign(dx) * Math.min(Math.abs(dx), 60 * mod.speedMul * dt)
     }
     if (Math.abs(enemy.y - enemy.targetY) <= 0.5) {
       enemy.y = enemy.targetY
@@ -388,10 +480,10 @@ function updateTank(state: GameState, enemy: Enemy, dt: number): void {
             : enemy.id % 2 === 0
               ? 1
               : -1
-      enemy.vx = dir * 50
+      enemy.vx = dir * 52 * mod.speedMul
     }
   } else {
-    if (enemy.vx === 0) enemy.vx = 50
+    if (enemy.vx === 0) enemy.vx = 52 * mod.speedMul
     enemy.x += enemy.vx * dt
     const minX = enemy.radius + 10
     const maxX = WORLD_W - enemy.radius - 10
@@ -406,10 +498,14 @@ function updateTank(state: GameState, enemy: Enemy, dt: number): void {
 
   enemy.fireTimer -= dt
   if (enemy.fireTimer <= 0 && isOnScreen(enemy)) {
-    enemy.fireTimer = 1.45
+    enemy.fireTimer = 1.45 * mod.fireMul
     const base = aimAngleAtPlayer(state, enemy.x, enemy.y)
     const speed = 150
-    for (const offset of [-0.32, -0.16, 0, 0.16, 0.32]) {
+    const spread =
+      mod.theme === 'trench' || mod.theme === 'nest'
+        ? [-0.42, -0.21, 0, 0.21, 0.42]
+        : [-0.32, -0.16, 0, 0.16, 0.32]
+    for (const offset of spread) {
       const angle = base + offset
       spawnEnemyBullet(
         state,
@@ -421,6 +517,10 @@ function updateTank(state: GameState, enemy: Enemy, dt: number): void {
         8,
         1,
       )
+    }
+    if (mod.theme === 'nest') {
+      // Citadel siege tank adds a fast center sniper needle
+      spawnEnemyBullet(state, enemy.x, enemy.y, Math.cos(base) * 245, Math.sin(base) * 245, 'enemy-needle', 4, 1)
     }
     if (rngNext(state.rng) < 0.75) emitEnemyShoot(state)
   }
@@ -437,24 +537,25 @@ function updateTank(state: GameState, enemy: Enemy, dt: number): void {
 
 /** Per-step enemy AI update for every kind: movement, firing, cleanup. */
 export function updateEnemies(state: GameState, dt: number): void {
+  const mod = enemyThemeMod(state)
   for (const enemy of state.enemies) {
     if (!enemy.alive) continue
     enemy.age += dt
     switch (enemy.kind) {
       case 'fighter':
-        updateFighter(state, enemy, dt)
+        updateFighter(state, enemy, dt, mod)
         break
       case 'diver':
-        updateDiver(state, enemy, dt)
+        updateDiver(state, enemy, dt, mod)
         break
       case 'heli':
-        updateHeli(state, enemy, dt)
+        updateHeli(state, enemy, dt, mod)
         break
       case 'turret':
-        updateTurret(state, enemy, dt)
+        updateTurret(state, enemy, dt, mod)
         break
       case 'tank':
-        updateTank(state, enemy, dt)
+        updateTank(state, enemy, dt, mod)
         break
     }
     // Generic safety net: anything that drifts far off the playfield is culled

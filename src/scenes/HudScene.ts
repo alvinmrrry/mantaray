@@ -1,7 +1,9 @@
 /**
- * HUD overlay: score, hi-score, lives, bombs, weapon, missile level, boss HP
- * bar, boss warning / stage clear banners, powerup toast, pause overlay.
- * OWNER: W4 (render-audio).
+ * Modern tactical glassmorphic HUD overlay (zero text overlap):
+ *  - Row 1: SCORE (left) | compact STAGE pill (center) | HI-SCORE (right)
+ *  - Row 2: Lives | Bombs | Weapon + 3-pip bar | Missiles | Pause button (far right)
+ *  - Dynamic Boss HP bar with stage-specific Boss codename & SHIELDED entry readout
+ *  - Context-aware Stage Clear / Boss Warning banners, powerup toast, pause modal
  */
 import Phaser from 'phaser'
 import type { GameScene } from './GameScene'
@@ -14,9 +16,21 @@ import {
   UI_THEME,
 } from '../render/uiHelpers'
 import { drawChamferPanel, drawChamferPill } from '../render/uiFrame'
-import { STAGES } from '../sim/stages'
+import { SPRITE_DISPLAY_SCALE } from '../render/textureSpec'
+import { BOSS_PROFILES } from '../sim/boss'
+import { STAGES, TOTAL_STAGES } from '../sim/stages'
+import type { StageTheme } from '../sim/types'
 
 type Toggleable = { setVisible(value: boolean): unknown }
+
+const SHORT_STAGE_LABELS: Record<StageTheme, string> = {
+  coast: 'COASTAL',
+  sea: 'ARMADA',
+  storm: 'TEMPEST',
+  reef: 'REEF',
+  trench: 'TRENCH',
+  nest: 'CITADEL',
+}
 
 export class HudScene extends Phaser.Scene {
   private scoreText!: Phaser.GameObjects.Text
@@ -25,6 +39,7 @@ export class HudScene extends Phaser.Scene {
   private shipsText!: Phaser.GameObjects.Text
   private bombsText!: Phaser.GameObjects.Text
   private weaponText!: Phaser.GameObjects.Text
+  private weaponPips!: Phaser.GameObjects.Graphics
   private mslText!: Phaser.GameObjects.Text
 
   private bossName!: Phaser.GameObjects.Text
@@ -73,46 +88,82 @@ export class HudScene extends Phaser.Scene {
     const W = this.scale.width
     const H = this.scale.height
 
-    // Sleek tactical glass HUD bar
+    // Sleek 2-row tactical glass HUD bar (height 64px)
     const hudFrame = this.add.graphics().setDepth(0)
-    hudFrame.fillStyle(UI_THEME.bgDeep, 0.74)
-    hudFrame.fillRect(0, 0, W, 62)
-    hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.34)
+    hudFrame.fillStyle(UI_THEME.bgDeep, 0.78)
+    hudFrame.fillRect(0, 0, W, 64)
+    hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.36)
     hudFrame.beginPath()
-    hudFrame.moveTo(0, 62)
-    hudFrame.lineTo(W, 62)
+    hudFrame.moveTo(0, 64)
+    hudFrame.lineTo(W, 64)
     hudFrame.strokePath()
-    // Subtle vertical telemetry separators on the bottom row
+
+    // Horizontal subtle row divider
+    hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.14)
+    hudFrame.beginPath()
+    hudFrame.moveTo(10, 30)
+    hudFrame.lineTo(W - 10, 30)
+    hudFrame.strokePath()
+
+    // Vertical telemetry separators on row 2
     hudFrame.lineStyle(1, UI_THEME.accentCyan, 0.18)
-    for (const sx of [72, 148, 344]) {
+    for (const sx of [72, 138, 294, 412]) {
       hudFrame.beginPath()
-      hudFrame.moveTo(sx, 32)
-      hudFrame.lineTo(sx, 54)
+      hudFrame.moveTo(sx, 36)
+      hudFrame.lineTo(sx, 57)
       hudFrame.strokePath()
     }
     // Corner accent ticks
-    hudFrame.fillStyle(UI_THEME.accentCyan, 0.65)
-    hudFrame.fillRect(0, 61, 26, 2)
-    hudFrame.fillRect(W - 26, 61, 26, 2)
+    hudFrame.fillStyle(UI_THEME.accentCyan, 0.72)
+    hudFrame.fillRect(0, 63, 28, 2)
+    hudFrame.fillRect(W - 28, 63, 28, 2)
 
-    const stroke = (t: Phaser.GameObjects.Text, color: string = UI_THEME.strokeDark, thickness = 4) =>
+    // Compact stage badge pill centered on Row 1 (never collides with SCORE or HI)
+    drawChamferPill(
+      hudFrame,
+      W / 2,
+      15,
+      138,
+      20,
+      5,
+      UI_THEME.panelInner,
+      0.92,
+      UI_THEME.accentCyan,
+      0.38,
+      1,
+    )
+
+    const stroke = (t: Phaser.GameObjects.Text, color: string = UI_THEME.strokeDark, thickness = 3) =>
       t.setStroke(color, thickness)
 
+    // --- Row 1: SCORE | STAGE BADGE | HI ---------------------------------
     this.scoreText = stroke(
       this.add
-        .text(12, 7, 'SCORE 0000000', {
+        .text(10, 7, 'SCORE 0000000', {
           fontFamily: MONO,
-          fontSize: '17px',
+          fontSize: '15px',
           fontStyle: 'bold',
           color: UI_THEME.textPrimary,
         })
         .setDepth(2),
     )
+
+    this.stageText = this.add
+      .text(W / 2, 15, 'STG 1 · COASTAL', {
+        fontFamily: DISPLAY_FONT,
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: '#7dd3fc',
+        letterSpacing: 1.2,
+      })
+      .setOrigin(0.5)
+      .setDepth(2)
+
     this.hiText = stroke(
       this.add
-        .text(W - 12, 8, 'HI 0000000', {
+        .text(W - 10, 8, 'HI 0000000', {
           fontFamily: MONO,
-          fontSize: '15px',
+          fontSize: '14px',
           fontStyle: 'bold',
           color: UI_THEME.textGold,
         })
@@ -120,198 +171,68 @@ export class HudScene extends Phaser.Scene {
         .setDepth(2),
     )
 
-    this.stageText = stroke(
-      this.add
-        .text(W / 2, 33, 'STAGE 1', {
-          fontFamily: MONO,
-          fontSize: '15px',
-          fontStyle: 'bold',
-          color: '#38bdf8',
-        })
-        .setOrigin(0.5)
-        .setDepth(2),
-      UI_THEME.strokeDark,
-      3,
-    )
-
-    this.add.image(20, 41, 'player').setScale(0.55).setDepth(2)
+    // --- Row 2: LIVES | BOMBS | WEAPON + PIPS | MISSILES | PAUSE ---------
+    this.add
+      .image(20, 46, 'player')
+      .setScale(0.56 * SPRITE_DISPLAY_SCALE)
+      .setDepth(2)
     this.shipsText = stroke(
       this.add
-        .text(33, 33, '×2', {
+        .text(33, 37, '×2', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#e2e8f0',
         })
         .setDepth(2),
-      UI_THEME.strokeDark,
-      3,
     )
-    this.add.image(92, 41, 'pickup-bomb').setScale(0.65).setDepth(2)
+
+    this.add
+      .image(88, 46, 'pickup-bomb')
+      .setScale(0.7 * SPRITE_DISPLAY_SCALE)
+      .setDepth(2)
     this.bombsText = stroke(
       this.add
-        .text(105, 33, '×2', {
+        .text(101, 37, '×2', {
           fontFamily: MONO,
           fontSize: '15px',
           fontStyle: 'bold',
           color: '#fed7aa',
         })
         .setDepth(2),
-      UI_THEME.strokeDark,
-      3,
     )
+
     this.weaponText = stroke(
       this.add
-        .text(162, 33, 'VULCAN Lv1', {
+        .text(150, 35, 'VULCAN Lv1', {
           fontFamily: MONO,
-          fontSize: '15px',
+          fontSize: '14px',
           fontStyle: 'bold',
           color: '#fca5a5',
         })
         .setDepth(2),
     )
+    this.weaponPips = this.add.graphics().setDepth(2)
+
     this.mslText = stroke(
       this.add
-        .text(W - 12, 33, 'MSL Lv0', {
+        .text(306, 37, 'MSL Lv0', {
           fontFamily: MONO,
-          fontSize: '15px',
+          fontSize: '14px',
           fontStyle: 'bold',
           color: UI_THEME.textMuted,
         })
-        .setOrigin(1, 0)
         .setDepth(2),
     )
 
-    // --- Boss HP bar ------------------------------------------------------
-    this.bossName = stroke(
-      this.add
-        .text(W / 2, 76, 'BOSS · IRON MANTA', {
-          fontFamily: DISPLAY_FONT,
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: '#fecdd3',
-          letterSpacing: 2,
-        })
-        .setOrigin(0.5)
-        .setDepth(3),
-      '#2a0505',
-      4,
-    )
-    this.bossBarBg = this.add
-      .rectangle(W / 2, 96, 362, 14, UI_THEME.panelFill, 0.88)
-      .setDepth(3)
-      .setStrokeStyle(1.5, 0x9f1239, 0.95)
-    this.bossBarFill = this.add
-      .rectangle(62, 96, 356, 8, 0xef4444, 1)
-      .setOrigin(0, 0.5)
-      .setDepth(3)
-    this.bossBarTicks = this.add.graphics().setDepth(4)
-    this.bossBarTicks.lineStyle(1.5, UI_THEME.bgDeep, 0.9)
-    for (const frac of [1 / 3, 2 / 3]) {
-      const tx = Math.round(62 + 356 * frac)
-      this.bossBarTicks.beginPath()
-      this.bossBarTicks.moveTo(tx, 91)
-      this.bossBarTicks.lineTo(tx, 101)
-      this.bossBarTicks.strokePath()
-    }
-    this.bossUi = [this.bossName, this.bossBarBg, this.bossBarFill, this.bossBarTicks]
-
-    // --- Boss warning banner ---------------------------------------------
-    this.warningBand = this.add
-      .rectangle(0, 190, W, 88, 0x3b0712, 0.72)
-      .setOrigin(0, 0)
-      .setDepth(3)
-    this.warningLines = this.add.graphics().setDepth(4)
-    this.warningLines.lineStyle(1.5, UI_THEME.accentCrimson, 0.85)
-    this.warningLines.beginPath()
-    this.warningLines.moveTo(0, 190)
-    this.warningLines.lineTo(W, 190)
-    this.warningLines.moveTo(0, 278)
-    this.warningLines.lineTo(W, 278)
-    this.warningLines.strokePath()
-
-    this.warningText = stroke(
-      this.add
-        .text(W / 2, 220, 'WARNING', {
-          fontFamily: DISPLAY_FONT,
-          fontSize: '40px',
-          fontStyle: 'bold',
-          color: '#fb7185',
-          letterSpacing: 8,
-        })
-        .setOrigin(0.5)
-        .setDepth(4),
-      '#2a0505',
-      6,
-    )
-    this.warningSub = stroke(
-      this.add
-        .text(W / 2, 256, 'BOSS APPROACHING', {
-          fontFamily: DISPLAY_FONT,
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#fecdd3',
-          letterSpacing: 4,
-        })
-        .setOrigin(0.5)
-        .setDepth(4),
-      '#2a0505',
-      4,
-    )
-    this.warningUi = [this.warningBand, this.warningLines, this.warningText, this.warningSub]
-
-    // --- Stage clear banner ----------------------------------------------
-    this.clearBand = this.add
-      .rectangle(0, 196, W, 100, 0x042f2e, 0.72)
-      .setOrigin(0, 0)
-      .setDepth(3)
-    this.clearLines = this.add.graphics().setDepth(4)
-    this.clearLines.lineStyle(1.5, UI_THEME.accentTeal, 0.85)
-    this.clearLines.beginPath()
-    this.clearLines.moveTo(0, 196)
-    this.clearLines.lineTo(W, 196)
-    this.clearLines.moveTo(0, 296)
-    this.clearLines.lineTo(W, 296)
-    this.clearLines.strokePath()
-
-    this.clearText = stroke(
-      this.add
-        .text(W / 2, 228, 'STAGE CLEAR!', {
-          fontFamily: DISPLAY_FONT,
-          fontSize: '38px',
-          fontStyle: 'bold',
-          color: '#fde047',
-          letterSpacing: 4,
-        })
-        .setOrigin(0.5)
-        .setDepth(4),
-      '#451a03',
-      6,
-    )
-    this.clearSub = stroke(
-      this.add
-        .text(W / 2, 272, '任务完成 · MISSION COMPLETE', {
-          fontFamily: DISPLAY_FONT,
-          fontSize: '14px',
-          fontStyle: 'bold',
-          color: '#6ee7b7',
-          letterSpacing: 2,
-        })
-        .setOrigin(0.5)
-        .setDepth(4),
-      '#052e16',
-      4,
-    )
-    this.clearUi = [this.clearBand, this.clearLines, this.clearText, this.clearSub]
-
-    // Tappable Pause icon pill (||) inside top HUD bar
+    // Tappable Pause icon pill (||) cleanly placed on far right of Row 2
     const pauseIcon = this.add.graphics().setDepth(2)
-    drawChamferPill(pauseIcon, 306, 42, 34, 22, 5, UI_THEME.panelInner, 0.85, UI_THEME.accentCyan, 0.35, 1)
-    pauseIcon.fillStyle(0xe2e8f0, 0.9)
-    pauseIcon.fillRect(301, 36, 3, 12)
-    pauseIcon.fillRect(308, 36, 3, 12)
+    drawChamferPill(pauseIcon, 444, 46, 36, 22, 5, UI_THEME.panelInner, 0.88, UI_THEME.accentCyan, 0.4, 1)
+    pauseIcon.fillStyle(0xe2e8f0, 0.92)
+    pauseIcon.fillRect(439, 40, 3, 12)
+    pauseIcon.fillRect(446, 40, 3, 12)
     const topPauseHit = this.add
-      .zone(306, 42, 44, 30)
+      .zone(444, 46, 48, 30)
       .setInteractive({ useHandCursor: true })
       .setDepth(6)
     topPauseHit.on(
@@ -327,6 +248,128 @@ export class HudScene extends Phaser.Scene {
         game?.togglePause?.()
       },
     )
+
+    // --- Boss HP bar ------------------------------------------------------
+    this.bossName = stroke(
+      this.add
+        .text(W / 2, 74, 'BOSS · IRON MANTA', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#fecdd3',
+          letterSpacing: 2,
+        })
+        .setOrigin(0.5)
+        .setDepth(3),
+      '#2a0505',
+      4,
+    )
+    this.bossBarBg = this.add
+      .rectangle(W / 2, 90, 362, 12, UI_THEME.panelFill, 0.88)
+      .setDepth(3)
+      .setStrokeStyle(1.5, 0x9f1239, 0.95)
+    this.bossBarFill = this.add
+      .rectangle(62, 90, 356, 7, 0xef4444, 1)
+      .setOrigin(0, 0.5)
+      .setDepth(3)
+    this.bossBarTicks = this.add.graphics().setDepth(4)
+    this.bossBarTicks.lineStyle(1.5, UI_THEME.bgDeep, 0.9)
+    for (const frac of [1 / 3, 2 / 3]) {
+      const tx = Math.round(62 + 356 * frac)
+      this.bossBarTicks.beginPath()
+      this.bossBarTicks.moveTo(tx, 86)
+      this.bossBarTicks.lineTo(tx, 94)
+      this.bossBarTicks.strokePath()
+    }
+    this.bossUi = [this.bossName, this.bossBarBg, this.bossBarFill, this.bossBarTicks]
+
+    // --- Boss warning banner ---------------------------------------------
+    this.warningBand = this.add
+      .rectangle(0, 190, W, 92, 0x3b0712, 0.76)
+      .setOrigin(0, 0)
+      .setDepth(3)
+    this.warningLines = this.add.graphics().setDepth(4)
+    this.warningLines.lineStyle(1.5, UI_THEME.accentCrimson, 0.88)
+    this.warningLines.beginPath()
+    this.warningLines.moveTo(0, 190)
+    this.warningLines.lineTo(W, 190)
+    this.warningLines.moveTo(0, 282)
+    this.warningLines.lineTo(W, 282)
+    this.warningLines.strokePath()
+
+    this.warningText = stroke(
+      this.add
+        .text(W / 2, 222, 'WARNING', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '40px',
+          fontStyle: 'bold',
+          color: '#fb7185',
+          letterSpacing: 8,
+        })
+        .setOrigin(0.5)
+        .setDepth(4),
+      '#2a0505',
+      6,
+    )
+    this.warningSub = stroke(
+      this.add
+        .text(W / 2, 260, 'BOSS APPROACHING', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#fecdd3',
+          letterSpacing: 3,
+        })
+        .setOrigin(0.5)
+        .setDepth(4),
+      '#2a0505',
+      4,
+    )
+    this.warningUi = [this.warningBand, this.warningLines, this.warningText, this.warningSub]
+
+    // --- Stage clear banner ----------------------------------------------
+    this.clearBand = this.add
+      .rectangle(0, 196, W, 100, 0x042f2e, 0.76)
+      .setOrigin(0, 0)
+      .setDepth(3)
+    this.clearLines = this.add.graphics().setDepth(4)
+    this.clearLines.lineStyle(1.5, UI_THEME.accentTeal, 0.88)
+    this.clearLines.beginPath()
+    this.clearLines.moveTo(0, 196)
+    this.clearLines.lineTo(W, 196)
+    this.clearLines.moveTo(0, 296)
+    this.clearLines.lineTo(W, 296)
+    this.clearLines.strokePath()
+
+    this.clearText = stroke(
+      this.add
+        .text(W / 2, 228, 'STAGE CLEAR!', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '36px',
+          fontStyle: 'bold',
+          color: '#fde047',
+          letterSpacing: 4,
+        })
+        .setOrigin(0.5)
+        .setDepth(4),
+      '#451a03',
+      6,
+    )
+    this.clearSub = stroke(
+      this.add
+        .text(W / 2, 272, '任务完成 · MISSION COMPLETE', {
+          fontFamily: DISPLAY_FONT,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#6ee7b7',
+          letterSpacing: 1.5,
+        })
+        .setOrigin(0.5)
+        .setDepth(4),
+      '#052e16',
+      4,
+    )
+    this.clearUi = [this.clearBand, this.clearLines, this.clearText, this.clearSub]
 
     // --- Pause overlay (frosted chamfered modal) -------------------------
     this.pauseDim = this.add
@@ -425,7 +468,10 @@ export class HudScene extends Phaser.Scene {
       0.7,
       1.5,
     )
-    this.bombBtnIcon = this.add.image(54, 726, 'pickup-bomb').setScale(1.0).setDepth(13)
+    this.bombBtnIcon = this.add
+      .image(54, 726, 'pickup-bomb')
+      .setScale(1.0 * SPRITE_DISPLAY_SCALE)
+      .setDepth(13)
     this.bombBtnText = stroke(
       this.add
         .text(54, 750, 'BOMB', {
@@ -514,7 +560,7 @@ export class HudScene extends Phaser.Scene {
       this.autoBtnHit,
     ]
 
-    // --- Powerup toast ----------------------------------------------------
+    // --- Powerup / Stage announcement toast -------------------------------
     this.toastText = stroke(
       this.add
         .text(W / 2, 672, '', {
@@ -530,7 +576,7 @@ export class HudScene extends Phaser.Scene {
       5,
     )
 
-    // Mute state indicator (bottom-right, tappable, stays readable above the pause dim).
+    // Mute state indicator (bottom-right, tappable)
     this.muteText = stroke(
       this.add
         .text(W - 10, H - 8, muteLabel(false), {
@@ -563,7 +609,6 @@ export class HudScene extends Phaser.Scene {
       },
     )
 
-    // initial visibility
     for (const el of [
       ...this.bossUi,
       ...this.warningUi,
@@ -582,14 +627,28 @@ export class HudScene extends Phaser.Scene {
     if (!state || !state.player) return
 
     const p = state.player
+    const stageDef = STAGES[state.stageIndex]
+    const theme: StageTheme = stageDef?.theme ?? 'coast'
+    const bossProfile = BOSS_PROFILES[theme]
+
     this.scoreText.setText(`SCORE ${padScore(state.score)}`)
     this.hiText.setText(`HI ${padScore(Math.max(state.hiScore, state.score))}`)
-    const stageName = STAGES[state.stageIndex]?.name ?? `Stage ${state.stageIndex + 1}`
-    this.stageText.setText(`STAGE ${state.stageIndex + 1} · ${stageName.replace(/^Stage \d+ - /, '')}`)
+    this.stageText.setText(`STG ${state.stageIndex + 1}/${TOTAL_STAGES} · ${SHORT_STAGE_LABELS[theme]}`)
     this.shipsText.setText(`×${state.lives}`)
     this.bombsText.setText(`×${p.bombs}`)
     this.weaponText.setText(`${p.weapon.toUpperCase()} Lv${p.weaponLevel}`)
-    this.weaponText.setColor(p.weapon === 'laser' ? '#93c5fd' : '#fca5a5')
+    const isLaser = p.weapon === 'laser'
+    this.weaponText.setColor(isLaser ? '#93c5fd' : '#fca5a5')
+
+    // 3-pip weapon level bar under weapon text
+    this.weaponPips.clear()
+    const pipColor = isLaser ? 0x60a5fa : 0xf87171
+    for (let i = 0; i < 3; i++) {
+      const filled = i < p.weaponLevel
+      this.weaponPips.fillStyle(filled ? pipColor : 0x1e293b, filled ? 0.95 : 0.75)
+      this.weaponPips.fillRect(150 + i * 32, 54, 26, 3.5)
+    }
+
     this.mslText.setText(`MSL Lv${p.missileLevel}`)
     this.mslText.setColor(p.missileLevel > 0 ? UI_THEME.textGold : UI_THEME.textMuted)
 
@@ -607,7 +666,7 @@ export class HudScene extends Phaser.Scene {
       this.pauseText.setAlpha(0.78 + 0.22 * Math.sin(t * 0.006))
     }
 
-    // --- Touch action buttons (visible only in touch mode & unpaused) -----
+    // --- Touch action buttons ---------------------------------------------
     const showTouch = (game?.isTouchMode?.() ?? false) && !paused && !state.gameOver
     for (const el of this.touchUi) el.setVisible(showTouch)
     if (showTouch) {
@@ -628,11 +687,17 @@ export class HudScene extends Phaser.Scene {
     if (boss && boss.alive) {
       const ratio = Math.max(0, Math.min(1, boss.hp / Math.max(1, boss.maxHp)))
       this.bossBarFill.setScale(ratio, 1)
-      const color = ratio > 0.55 ? 0x22c55e : ratio > 0.25 ? 0xeab308 : 0xef4444
+      const color =
+        boss.phase === 0
+          ? 0x38bdf8
+          : ratio > 0.55
+            ? 0x22c55e
+            : ratio > 0.25
+              ? 0xeab308
+              : 0xef4444
       this.bossBarFill.setFillStyle(color, 1)
-      this.bossName.setText(
-        `BOSS · IRON MANTA  ·  PHASE ${Math.max(1, Math.min(3, boss.phase))}`,
-      )
+      const phaseTag = boss.phase === 0 ? 'SHIELDED' : `PHASE ${Math.max(1, Math.min(3, boss.phase))}`
+      this.bossName.setText(`BOSS · ${bossProfile.name}  ·  ${phaseTag}`)
     }
 
     // --- Banners ----------------------------------------------------------
@@ -643,12 +708,12 @@ export class HudScene extends Phaser.Scene {
       showWarn = true
       warnElapsed = banner.elapsed
     } else if (state.phase === 'boss' && boss && boss.alive && boss.age < 1.8) {
-      // fallback if the HUD was launched after the event
       showWarn = true
       warnElapsed = boss.age
     }
     for (const el of this.warningUi) el.setVisible(showWarn)
     if (showWarn) {
+      this.warningSub.setText(`${bossProfile.name} · ${bossProfile.subtitle}`)
       const pulse = Math.sin(warnElapsed * 9)
       const blink = Math.abs(pulse)
       this.warningText.setAlpha(0.62 + 0.38 * blink)
@@ -658,15 +723,27 @@ export class HudScene extends Phaser.Scene {
 
     let showClear = false
     let clearElapsed = 0
+    let clearedStageIdx = state.stageIndex
     if (banner?.kind === 'stageClear') {
       showClear = true
       clearElapsed = banner.elapsed
+      clearedStageIdx = banner.stageIndex
     } else if (state.phase === 'clear') {
       showClear = true
       clearElapsed = 0.4
+      clearedStageIdx = TOTAL_STAGES - 1
     }
     for (const el of this.clearUi) el.setVisible(showClear)
     if (showClear) {
+      if (state.phase === 'clear' || clearedStageIdx >= TOTAL_STAGES - 1) {
+        this.clearText.setText('ALL STAGES CLEAR!')
+        this.clearSub.setText('任务完成 · MISSION COMPLETE')
+      } else {
+        const nextStage = STAGES[clearedStageIdx + 1]
+        const nextLabel = nextStage ? nextStage.name.toUpperCase() : `STAGE ${clearedStageIdx + 2}`
+        this.clearText.setText(`STAGE ${clearedStageIdx + 1} CLEAR!`)
+        this.clearSub.setText(`NEXT: ${nextLabel}  ·  +1 BOMB`)
+      }
       this.clearText.setAlpha(0.8 + 0.2 * Math.sin(clearElapsed * 8))
       this.clearText.setScale(1 + 0.018 * Math.sin(clearElapsed * 5))
     }

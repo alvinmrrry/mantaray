@@ -24,10 +24,15 @@ export function loadHiScore(): number {
   }
 }
 
+/**
+ * Saves the hi-score, preserving any existing stored record: a lower score
+ * never overwrites a higher stored best.
+ */
 export function saveHiScore(score: number): void {
   try {
+    const current = loadHiScore()
     const n = Number.isFinite(score) ? Math.max(0, Math.floor(score)) : 0
-    globalThis.localStorage?.setItem(HI_SCORE_KEY, String(n))
+    globalThis.localStorage?.setItem(HI_SCORE_KEY, String(Math.max(n, current)))
   } catch {
     /* ignore */
   }

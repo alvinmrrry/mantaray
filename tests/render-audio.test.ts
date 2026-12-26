@@ -1,16 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  BG_THEME_TEXTURES,
   BOSS_THEME_TEXTURES,
   BULLET_TEXTURES,
   ENEMY_KINDS,
   EXTRA_TEXTURES,
   PICKUP_KINDS,
   REQUIRED_TEXTURES,
+  SPRITE_DISPLAY_SCALE,
+  SPRITE_HD_SCALE,
+  STAGE_THEMES,
   TEXTURE_SIZES,
   THEME_BG_TINTS,
   THEME_BOSS_SCALES,
   THEME_ENEMY_TINTS,
   enemyTextureKey,
+  enemyThemeTextureKey,
   pickupTextureKey,
 } from '../src/render/textureSpec'
 import type { StageTheme } from '../src/sim/types'
@@ -129,6 +134,26 @@ describe('procedural texture contract', () => {
       expect(enemyTint === undefined || Number.isInteger(enemyTint)).toBe(true)
       expect(THEME_BOSS_SCALES[theme]).toBeGreaterThan(0)
     }
+  })
+
+  it('defines distinct 3-layer background keys and themed enemy keys for all 6 stages', () => {
+    expect(SPRITE_HD_SCALE).toBe(2)
+    expect(SPRITE_DISPLAY_SCALE).toBe(0.5)
+    const bgKeys = new Set<string>()
+    for (const theme of STAGE_THEMES) {
+      const layers = BG_THEME_TEXTURES[theme]
+      expect(layers.base).toBeTruthy()
+      expect(layers.mid).toBeTruthy()
+      expect(layers.top).toBeTruthy()
+      bgKeys.add(layers.base)
+      bgKeys.add(layers.mid)
+      bgKeys.add(layers.top)
+      for (const kind of ENEMY_KINDS) {
+        const k = enemyThemeTextureKey(kind, theme)
+        expect(k).toBe(theme === 'coast' ? `enemy-${kind}` : `enemy-${kind}-${theme}`)
+      }
+    }
+    expect(bgKeys.size).toBe(STAGE_THEMES.length * 3)
   })
 })
 

@@ -104,6 +104,8 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
   let hiScoreSaved = false
   if (state.boss && !state.boss.alive && state.phase === 'boss') {
     state.events.push({ type: 'stageClear' })
+    saveHiScore(state.hiScore)
+    hiScoreSaved = true
     if (state.stageIndex < TOTAL_STAGES - 1) {
       // Mid-run stage advance: the next stage timeline starts immediately.
       state.stageIndex += 1
@@ -116,8 +118,6 @@ export function stepGame(state: GameState, input: InputState, dt: number): void 
     } else {
       // Final stage boss defeated: the whole run is cleared.
       state.phase = 'clear'
-      saveHiScore(state.hiScore)
-      hiScoreSaved = true
     }
   }
   if (state.gameOver && !hiScoreSaved) saveHiScore(state.hiScore)

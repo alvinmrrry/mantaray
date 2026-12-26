@@ -7,6 +7,14 @@
  */
 import type { StageTheme } from '../sim/types'
 
+/**
+ * HD supersampling factor for gameplay sprites: textures are painted at 2x
+ * logical resolution for crisp anti-aliased hard-surface detail and rendered
+ * at SPRITE_DISPLAY_SCALE (0.5) in world space.
+ */
+export const SPRITE_HD_SCALE = 2
+export const SPRITE_DISPLAY_SCALE = 1 / SPRITE_HD_SCALE
+
 /** Texture keys required by the simulation contract. */
 export const REQUIRED_TEXTURES = [
   'player',
@@ -31,7 +39,7 @@ export const REQUIRED_TEXTURES = [
 
 export type RequiredTexture = (typeof REQUIRED_TEXTURES)[number]
 
-/** Extra procedural keys created by buildTextures() for effects/background. */
+/** Extra procedural keys created by buildTextures() for effects/background/bosses. */
 export const EXTRA_TEXTURES = [
   'particle',
   'glow',
@@ -51,7 +59,7 @@ export const EXTRA_TEXTURES = [
 
 export type ExtraTexture = (typeof EXTRA_TEXTURES)[number]
 
-/** Sizes of every procedural texture (pixels). */
+/** Logical display sizes of every procedural texture (world pixels). */
 export const TEXTURE_SIZES: Record<string, readonly [number, number]> = {
   player: [28, 32],
   'bullet-vulcan': [6, 12],
@@ -87,9 +95,14 @@ export const TEXTURE_SIZES: Record<string, readonly [number, number]> = {
   'boss-nest': [160, 110],
 }
 
-/** Derives the enemy sprite key from an Enemy['kind'] (excluding boss). */
+/** Derives the base enemy sprite key from an Enemy['kind'] (excluding boss). */
 export function enemyTextureKey(kind: string): string {
   return `enemy-${kind}`
+}
+
+/** Derives the per-stage themed enemy sprite key. Stage 1 ('coast') uses base keys. */
+export function enemyThemeTextureKey(kind: string, theme: StageTheme): string {
+  return theme === 'coast' ? `enemy-${kind}` : `enemy-${kind}-${theme}`
 }
 
 /** Derives the pickup sprite key from a Pickup['kind']. */
@@ -103,6 +116,16 @@ export const PICKUP_KINDS = ['red', 'blue', 'missile', 'bomb', 'medal'] as const
 /** Enemy kinds that must have a matching `enemy-*` texture. */
 export const ENEMY_KINDS = ['fighter', 'diver', 'heli', 'turret', 'tank'] as const
 
+/** All 6 stage themes in campaign order. */
+export const STAGE_THEMES: readonly StageTheme[] = [
+  'coast',
+  'sea',
+  'storm',
+  'reef',
+  'trench',
+  'nest',
+] as const
+
 /** Bullet texture keys required by the simulation's BulletTexture union. */
 export const BULLET_TEXTURES = [
   'bullet-vulcan',
@@ -113,7 +136,7 @@ export const BULLET_TEXTURES = [
   'enemy-big',
 ] as const
 
-/** Boss texture key per stage theme (distinct boss style per stage). */
+/** Boss texture key per stage theme (each has a completely unique HD hull design). */
 export const BOSS_THEME_TEXTURES: Record<StageTheme, string> = {
   coast: 'boss',
   sea: 'boss-sea',
@@ -123,7 +146,20 @@ export const BOSS_THEME_TEXTURES: Record<StageTheme, string> = {
   nest: 'boss-nest',
 }
 
-/** Background layer tint per stage theme (undefined = original palette). */
+/** Dedicated 3-layer parallax texture keys per stage theme. */
+export const BG_THEME_TEXTURES: Record<
+  StageTheme,
+  { base: string; mid: string; top: string }
+> = {
+  coast: { base: 'bg-water', mid: 'bg-mid', top: 'bg-clouds' },
+  sea: { base: 'bg-sea-base', mid: 'bg-sea-mid', top: 'bg-sea-top' },
+  storm: { base: 'bg-storm-base', mid: 'bg-storm-mid', top: 'bg-storm-top' },
+  reef: { base: 'bg-reef-base', mid: 'bg-reef-mid', top: 'bg-reef-top' },
+  trench: { base: 'bg-trench-base', mid: 'bg-trench-mid', top: 'bg-trench-top' },
+  nest: { base: 'bg-nest-base', mid: 'bg-nest-mid', top: 'bg-nest-top' },
+}
+
+/** Background layer tint metadata (kept for backwards test compatibility; each theme now has bespoke art). */
 export const THEME_BG_TINTS: Record<StageTheme, number | undefined> = {
   coast: undefined,
   sea: 0xcfe4ff,
@@ -133,7 +169,7 @@ export const THEME_BG_TINTS: Record<StageTheme, number | undefined> = {
   nest: 0xe898a8,
 }
 
-/** Enemy sprite tint per stage theme (undefined = original palette). */
+/** Enemy sprite tint metadata (kept for contract compatibility; each theme uses bespoke HD variants). */
 export const THEME_ENEMY_TINTS: Record<StageTheme, number | undefined> = {
   coast: undefined,
   sea: 0x98c8ff,
@@ -143,12 +179,12 @@ export const THEME_ENEMY_TINTS: Record<StageTheme, number | undefined> = {
   nest: 0xf098a8,
 }
 
-/** Boss sprite scale per stage theme (style size variation). */
+/** Boss sprite scale multiplier per stage theme (on top of SPRITE_DISPLAY_SCALE). */
 export const THEME_BOSS_SCALES: Record<StageTheme, number> = {
-  coast: 1,
-  sea: 1.05,
-  storm: 0.95,
-  reef: 1.1,
-  trench: 1.15,
-  nest: 1.3,
+  coast: 1.0,
+  sea: 1.06,
+  storm: 1.02,
+  reef: 1.06,
+  trench: 1.1,
+  nest: 1.18,
 }

@@ -243,12 +243,18 @@ describe('scoring', () => {
     expect(state.hiScore).toBe(600)
   })
 
-  it('saves and loads hiScore under the versioned key', () => {
+  it('saves and loads hiScore under the versioned key without ever regressing', () => {
     const { map, storage } = makeStorage()
     vi.stubGlobal('localStorage', storage)
     saveHiScore(1234)
     expect(map.get('mantaray.hiscore.v1')).toBe('1234')
     expect(loadHiScore()).toBe(1234)
+    // Lower score must never overwrite a higher stored record
+    saveHiScore(500)
+    expect(loadHiScore()).toBe(1234)
+    // Higher score updates immediately
+    saveHiScore(2500)
+    expect(loadHiScore()).toBe(2500)
   })
 
   it('clamps invalid and negative hiScores to zero', () => {
@@ -376,13 +382,15 @@ describe('pickups', () => {
     state.player.weaponLevel = 3
     collectPickup(state, spawnPickup(state, 10, 20, 'red'))
     expect(state.player.weapon).toBe('vulcan')
-    expect(state.player.weaponLevel).toBe(1)
+    expect(state.player.weaponLevel).toBe(3)
 
     collectPickup(state, spawnPickup(state, 10, 20, 'blue'))
     expect(state.player.weapon).toBe('laser')
-    expect(state.player.weaponLevel).toBe(1)
+    expect(state.player.weaponLevel).toBe(3)
+    const scoreBeforeMax = state.score
     collectPickup(state, spawnPickup(state, 10, 20, 'blue'))
-    expect(state.player.weaponLevel).toBe(2)
+    expect(state.player.weaponLevel).toBe(MAX_WEAPON_LEVEL)
+    expect(state.score).toBe(scoreBeforeMax + 1000)
   })
 
   it('collects missile and bomb pickups up to max, then awards bonus score', () => {
@@ -748,7 +756,7 @@ describe('engine', () => {
     expect(mid.events.filter((e) => e.type === 'stageClear')).toHaveLength(1)
     expect(mid.events.filter((e) => e.type === 'stageAdvance')).toHaveLength(1)
     expect(mid.player.bombs).toBe(PLAYER_START_BOMBS + 1)
-    expect(map.get('mantaray.hiscore.v1')).toBe(undefined)
+    expect(map.get('mantaray.hiscore.v1')).toBe('1000')
 
     // Final stage: boss death clears the run and saves hiScore once.
     const final = createGame(7, 0)

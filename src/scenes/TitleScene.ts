@@ -17,6 +17,7 @@ import {
   UI_THEME,
 } from '../render/uiHelpers'
 import { drawChamferPanel, drawChamferPill } from '../render/uiFrame'
+import { SPRITE_DISPLAY_SCALE } from '../render/textureSpec'
 
 interface Drifter {
   img: Phaser.GameObjects.Image
@@ -163,15 +164,16 @@ export class TitleScene extends Phaser.Scene {
       phase: number,
     ): void => {
       const tex = `enemy-${key}`
+      const hdScale = scale * SPRITE_DISPLAY_SCALE
       const shadow = this.add
         .image(x + 8, baseY + 14, tex)
-        .setScale(scale * 0.92)
+        .setScale(hdScale * 0.92)
         .setTint(0x020617)
         .setAlpha(0.32)
         .setDepth(1)
       const img = this.add
         .image(x, baseY, tex)
-        .setScale(scale)
+        .setScale(hdScale)
         .setAlpha(0.94)
         .setDepth(2)
       this.drifters.push({ img, shadow, baseY, speed, offset: x, phase })
@@ -195,7 +197,7 @@ export class TitleScene extends Phaser.Scene {
 
     this.heroShadow = this.add
       .image(W / 2 + 10, 368, 'player')
-      .setScale(1.45)
+      .setScale(1.45 * SPRITE_DISPLAY_SCALE)
       .setTint(0x020617)
       .setAlpha(0.34)
       .setDepth(2)
@@ -208,7 +210,10 @@ export class TitleScene extends Phaser.Scene {
       .setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(3)
 
-    this.heroShip = this.add.image(W / 2, 352, 'player').setScale(1.65).setDepth(4)
+    this.heroShip = this.add
+      .image(W / 2, 352, 'player')
+      .setScale(1.65 * SPRITE_DISPLAY_SCALE)
+      .setDepth(4)
 
     this.add
       .image(W / 2, 382, 'glow')
